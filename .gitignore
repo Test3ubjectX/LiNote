@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri build output
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Test output and reports
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local environment and editor state
+.env
+.env.*
+!.env.example
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Local databases and user data created while developing
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+npm-debug.log*

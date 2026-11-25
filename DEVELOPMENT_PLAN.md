@@ -1,0 +1,81 @@
+# Development Plan
+
+This roadmap turns the agreed product brief into gated, testable work. Phase 0 has established the repository, quality gates, and a validated technical foundation; Phase 1 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Delivery principles
+
+- Keep the first release small, local-first, and usable offline. Network access is limited to explicit release/update checks.
+- Prefer correctness of note lifecycle, data integrity, security, and packaging over feature count.
+- Validate the proposed stack and packaging on both Fedora and Debian before committing to implementation details.
+- Define observable acceptance criteria for every phase; unfinished checks block phase completion.
+
+## Phase 0 — Project foundation and technical validation
+
+**Status:** Complete for the foundation scope defined for this phase. Cross-distribution, package-format, and numeric performance-budget validation are explicitly deferred to Phase 6/7 (D-018), not silently completed. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the evidence table.
+
+**Work completed:**
+
+- Initialised a Git repository on `main` and added a stack-appropriate `.gitignore`; the documentation-only starting state was preserved.
+- Validated the Fedora 44 environment: Node 24.22.3, npm 11.19.1, Rust 1.100.0, GTK 3.24.52, WebKitGTK 4.1 (2.54.2), libsoup 3.6.6, SQLite 3.51.2, and Tauri CLI 2.12.6.
+- Scaffolded Tauri 2 + React + strict TypeScript + Vite with a minimal window, typed IPC, a narrow `core:default` capability set, and a restrictive CSP.
+- Validated SQLite through `rusqlite` with bundled SQLite, versioned migrations, a backend-only store crate, input validation, and file persistence across reopen.
+- Prototyped the canonical ProseMirror document, plain-text projection, deterministic reconciliation, `.linote` serialization, and undo/redo; added a validation harness to the shell.
+- Established type checking, ESLint, Prettier, Vitest + Testing Library, Playwright browser smoke tests, `cargo fmt`, Clippy, and `cargo test`.
+- Built and launched the release binary on Fedora 44 and updated all project documentation.
+
+**Acceptance criteria evidence:**
+
+- **Support matrix:** Fedora 44 x86_64 is validated. Debian is a first-release target but was not available in this environment; Debian 13 or a release providing `libwebkit2gtk-4.1-dev` is the expected baseline. AppImage/RPM/DEB artifacts were not produced. These items move to Phase 6/7 under D-018.
+- **Build and launch:** The release binary built with `npm run tauri:build -- --no-bundle` and launched successfully on Fedora 44; it returned valid application info over IPC and created `linote.db` at schema version 1. Package formats remain future work.
+- **Mode switching:** Rich → plain → rich with no edits returns an equal canonical document. Edited projections follow the documented line/token/character anchoring policy. Formatting on unchanged text is preserved; completely rewritten or newly inserted content uses documented default styles. Tests cover the ambiguous cases, and no hidden-content claim is made.
+- **`.linote`:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 1`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. Automated migration is deferred to Phase 3/4.
+- **Commands and budgets:** Web, Rust, and end-to-end commands are recorded in [README.md](README.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Numeric startup/memory/autosave budgets are not yet set; they belong to Phase 6 profiling and must be agreed before release.
+
+## Phase 1 — Repository foundation
+
+**Status:** Not started. Phase 0 already created the workspace, pinned `rust-toolchain.toml`, lockfiles, the secure capability baseline, the database access layer, a migration runner, test fixtures, and developer setup; Phase 1 should focus on CI, the formal dependency/toolchain policy, logging policy, and reproducible-checkout verification rather than repeating that work.
+
+**Work:** Add CI for Rust and frontend quality gates, document the pinned toolchain/dependency policy, define the logging policy, verify the capability baseline and migration runner under CI, and prove fresh-checkout setup instructions.
+
+**Acceptance criteria:** Fresh checkout instructions work; formatting, lint, typecheck, unit tests, dependency/license review, and a minimal build run in CI; no secrets or note content appear in logs; schema migration is tested from an empty database.
+
+## Phase 2 — Core editor and document model
+
+**Work:** Implement document model, editor shell, rich-text default, plain-text mode, mode switch state, keyboard editing, compact formatting controls, and status calculations. Define serialization and text projection centrally rather than in UI components.
+
+**Acceptance criteria:** New note starts empty in rich mode; supported formatting can be created and edited; toggling modes without edits preserves the original document exactly; plain mode exposes predictable text and does not claim to preserve formatting after arbitrary edits; status bar counts are correct; keyboard-only editing and accessible labels work.
+
+## Phase 3 — Local persistence and lifecycle
+
+**Work:** SQLite repository, autosave/debounce and flush-on-close behavior, session/tab ordering, temporary-note retention, close/Undo queue, saved-file association, crash recovery, and versioned migrations.
+
+**Acceptance criteria:** Relaunch restores all open tabs in order, active tab, mode, and contents; temporary notes auto-persist; closing a temporary tab removes the note after the Undo window and Undo restores it; saved files remain on disk when tabs close; forced termination loses no more than the documented persistence interval; concurrent writes cannot corrupt notes.
+
+## Phase 4 — File operations and settings
+
+**Work:** Open/import and save/export flows for TXT, Markdown, `.linote`; format-specific filters and overwrite confirmation; settings for themes, accent, font, size; native file dialogs where reliable.
+
+**Acceptance criteria:** TXT and Markdown round-trip their defined text representation; `.linote` round-trips all supported rich structures; lossy export is disclosed before overwriting or exporting when appropriate; invalid/oversized files fail safely; settings persist and system theme follows OS preference.
+
+## Phase 5 — Product polish and integration
+
+**Work:** Tab UX, close controls, menus, keyboard shortcuts, compact toolbar overflow, status bar, empty states, focus behavior, single-instance activation, update notification UX, localization-ready strings, and accessibility review.
+
+**Acceptance criteria:** Launching a second process focuses the existing window and does not create a second note/session; tabs support creation, close, reorder, and selection without data loss; update check only notifies and requires explicit user choice to visit/download; no unexpected network calls occur; core flows pass Playwright and manual keyboard/accessibility review.
+
+## Phase 6 — Security, performance, and compatibility hardening
+
+**Work:** Threat-model review, dependency audit, static analysis, fuzz/property tests for parsers and serializer, database migration tests, Tauri permission review, malicious-file tests, resource-use profiling, and Fedora/Debian compatibility runs.
+
+**Acceptance criteria:** No unresolved critical/high security findings; medium findings have owner and disposition; file parser limits and recovery behavior are tested; package permissions and update behavior are reviewed; startup, memory, and autosave targets set in Phase 0 are met or documented with approved exceptions.
+
+## Phase 7 — Release candidate and first release
+
+**Work:** Build signed or checksum-verified AppImage, RPM, and DEB artifacts; publish notes and verified installation script to GitHub Releases; test clean installs, upgrades, uninstall, and update notification metadata. Do not invent repository ownership: replace placeholders only when confirmed.
+
+**Acceptance criteria:** [README.md](README.md) installation steps match tested artifacts; artifacts are reproducible or provenance documented; checksums/signatures and release metadata are published and independently verified; no automatic installation occurs; release checklist in [README.md](README.md) is complete; [CHANGELOG.md](CHANGELOG.md) has release notes.
+
+## Quality gates
+
+Every change must pass relevant formatting, linting, type checks, unit tests, and security-sensitive review. Before a phase is complete, pass its acceptance criteria and record evidence in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Release builds additionally require integration and end-to-end suites, package installation smoke tests on both distro families, vulnerability review, and the release checklist.
+

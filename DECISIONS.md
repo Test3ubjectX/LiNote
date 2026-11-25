@@ -1,0 +1,75 @@
+# Decisions and ADRs
+
+This file records agreed product decisions and implementation choices. Update it when evidence changes a decision. Related requirements are in [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+
+## D-001 — Local-first Linux notepad
+
+**Status:** Accepted. **Decision:** LiNote is a lightweight Linux desktop notepad inspired primarily by Windows Notepad. Keep writing central, familiar, and uncluttered; no sidebar or account/cloud dependency. **Reason:** Agreed product direction. **Consequence:** Reject feature growth that makes the app feel like a general knowledge base or word processor without a deliberate ADR.
+
+## D-002 — One window, tabs are notes
+
+**Status:** Accepted. One application window; each tab is one note; `+` creates a blank note. The app restores all tabs from the previous session. A second launch focuses the existing window. Temporary notes persist locally while open. Closing a temporary tab deletes it after a short Undo window; closing a saved tab does not delete its file.
+
+## D-003 — Rich text default with reversible mode switch
+
+**Status:** Accepted; reconciliation policy implemented and tested provisionally (see D-013). New notes start in rich-text mode. Users can switch between rich and plain editing without a destructive document/file conversion. The canonical internal rich document is retained on mode switch; switching back without edits restores it exactly. Plain mode is a deterministic text projection. After edits in plain mode, arbitrary formatting recovery is impossible in ambiguous cases; the implementation preserves all mappable formatting, documents the default behavior for unmappable content, and never claims universal preservation.
+
+## D-004 — External format semantics
+
+**Status:** Accepted. `.linote` is the native lossless format for supported rich structures and carries a format version. TXT stores plain text and cannot encode formatting. Markdown stores its defined syntax subset and may not represent every rich structure. Import creates a canonical document from the chosen format; export produces the format's defined representation. Disclose lossy export and avoid silently overwriting the only rich source. “Use notes as rich or normal text without conversion” applies to editing modes on the internal note; it does not make plain-text file formats capable of carrying rich data.
+
+## D-005 — Local storage and recovery
+
+**Status:** Accepted. Temporary notes and session state are stored internally and autosaved; users can save/open external files. SQLite is the persistence layer, validated in Phase 0 (D-014). Session restoration includes all open tabs and ordering. Autosave failures must be visible and recoverable.
+
+## D-006 — File formats
+
+**Status:** Accepted. First release supports `.txt`, `.md`, and dedicated `.linote`. Codec behavior, unsupported Markdown features, native schema versioning, and migration rules must be documented and tested before release.
+
+## D-007 — Compact customizable UI
+
+**Status:** Accepted. Top tabs; no sidebar; compact toolbar; bottom status bar. Light mode default, dark mode, and follow-system option; custom accent and adjustable editor font/size. Support practical formatting without clutter. See [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md).
+
+## D-008 — No application-level note encryption
+
+**Status:** Accepted. Store notes without app-managed encryption in normal local application storage. Use OS account/filesystem permissions and communicate local data location and backup implications. Revisit only via explicit product decision and threat review.
+
+## D-009 — Distribution and update behavior
+
+**Status:** Accepted. First release targets Fedora and Debian with AppImage, RPM, and DEB packages. GitHub Releases is the proposed distribution channel; repository owner and URL are placeholders. Provide a simple verified installation script. Notify users when a new version is available; do not automatically download or install it.
+
+## D-010 — Technology stack
+
+**Status:** Accepted for Phase 0 foundation (was provisional). Tauri 2, Rust, React, TypeScript, Vite, ProseMirror/Tiptap, and SQLite were used to build, test, and launch the application on Fedora 44 x86_64. Tauri 2.12, React 19.3, TypeScript 6.0, Vite 8.3, ProseMirror 1.25, and rusqlite 0.43 are pinned by `package-lock.json` and `Cargo.lock`. **Consequences:** Linux builds depend on WebKitGTK 4.1 and GTK 3 development packages; the Rust toolchain is pinned for reproducibility; Tiptap as the editor UI layer remains to be introduced in Phase 2.
+
+## D-011 — Quality and security
+
+**Status:** Accepted. Code should be modular where it improves clarity, readable, and commented for non-obvious logic. Require strict quality gates, security testing, and documented release checks. See [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md).
+
+## D-012 — Tauri 2 desktop framework
+
+**Status:** Accepted. **Context:** Phase 0 needed a small Linux desktop shell with a Rust backend, React frontend, local SQLite access, and future native file dialogs. **Alternatives:** Electron (large runtime and memory footprint), a native GTK application (strong integration but slower UI iteration and a smaller contributor pool), and a web-only PWA (no reliable local window/filesystem story). **Reason:** Tauri 2 produced a working window and IPC bridge on Fedora 44 with the installed GTK 3/WebKitGTK 4.1 stack while keeping the frontend in React. **Consequences:** Packaging depends on WebKitGTK 4.1 support in the target distribution; Tauri capabilities must stay minimal; build tooling and WebKit versions become part of the support matrix.
+
+## D-013 — Canonical ProseMirror document with projection reconciliation
+
+**Status:** Accepted provisionally. **Decision:** Keep one canonical ProseMirror document. Plain mode projects leaf blocks to lines and reconciles edits back with line anchors, token anchors inside changed regions, and character alignment between anchors. Unchanged characters keep marks; inserted characters inherit nearest preceding marks in the line, else nearest following, else none; a line takes the block style of its first surviving character; a fully new line is a paragraph; deleting a separator merges with the first style; splitting duplicates the style. **Alternatives:** Replace the document with a plain string while in plain mode (rejected: destructive and loses hidden formatting); keep a second shadow plain document (rejected: two sources of truth and divergence); attempt full rich/plain equivalence (rejected: possible but beyond Phase 0 scope). **Reason:** This satisfies “switching without destructive conversion” while keeping behavior deterministic and testable. **Consequences:** A completely rewritten line loses old marks and becomes a paragraph; inserted list lines are paragraphs; nested lists are unsupported until the schema and tests expand. These limitations are documented in [ARCHITECTURE.md](ARCHITECTURE.md) and must not be presented as perfect preservation.
+
+## D-014 — SQLite through a backend-only store crate
+
+**Status:** Accepted. **Decision:** Use `rusqlite` with the `bundled` SQLite feature inside `crates/linote-store`. The Tauri layer owns a `Mutex<Store>` and exposes typed commands only. Migrations use `PRAGMA user_version`; a newer database is rejected rather than downgraded; input lengths are validated in the store. **Alternatives:** `tauri-plugin-sql` (rejected: it exposes SQL execution to the webview, violating the frontend boundary); `sqlx` (rejected for Phase 0: async runtime overhead and a larger dependency surface); system SQLite linkage (rejected: version drift across Fedora/Debian). **Reason:** Bundled SQLite makes builds and tests independent of the host's SQLite development package while keeping all database access behind typed Rust functions. **Consequences:** Longer first compile and a slightly larger binary; migrations must remain additive and tested; the database file lives in the Tauri app-data directory with `0600` permissions (directory `0700`).
+
+## D-015 — Document model in TypeScript, persisted as a validated JSON envelope
+
+**Status:** Accepted provisionally. **Decision:** ProseMirror owns the canonical in-memory model in the frontend. The `.linote` envelope carries `format`, `formatVersion`, `schemaVersion`, and the ProseMirror JSON. Rust will store this bounded payload in Phase 3 and must validate size/version; it does not interpret marks for editing. **Alternatives:** Duplicate the document model in Rust and TypeScript (rejected: drift and double maintenance); compile a shared model to WebAssembly (deferred: complexity not justified for Phase 0); let Rust own the document model and project plain text (rejected for now: the editor and its schema live in the frontend, and ProseMirror must drive rich editing). **Consequences:** Format validation at the Rust boundary is structural and size-based initially; schema-aware migration remains a frontend codec concern until a proven need moves it. This split must be revisited before external file import is trusted.
+
+## D-016 — ProseMirror core in Phase 0; Tiptap UI deferred
+
+**Status:** Accepted. **Decision:** Build the Phase 0 document prototype with `prosemirror-model`, `prosemirror-state`, `prosemirror-history`, and `prosemirror-transform` directly, without a Tiptap editor instance. **Reason:** It validates the schema, transactions, marks, serialization, and reconciliation without a browser editor UI or DOM-heavy test setup; Tiptap wraps the same ProseMirror document model. **Consequences:** Phase 2 must introduce Tiptap (or justify staying on raw ProseMirror) for the actual editor surface and keyboard behavior. The existing schema and reconciliation tests remain the regression baseline.
+
+## D-017 — Test boundaries for Phase 0
+
+**Status:** Accepted. **Decision:** Vitest/jsdom covers the document model, typed backend wrapper, and React shell; Cargo tests cover the SQLite store and persistence; Playwright runs the Vite production preview in Chromium for browser-level smoke tests; the native window is manually smoke-tested. **Alternatives:** Playwright with `tauri-driver`/WebKitWebDriver (deferred: not installed and adds system-level WebDriver dependencies), or no browser E2E at all (rejected: mode switching deserves an integration check). **Reason:** This gives deterministic, offline tests at each boundary without pretending browser tests exercise the Tauri window. **Consequences:** Native window interaction, IPC under WebKit, and OS dialogs remain manual/Phase 5+ automation work. CI must install the Playwright Chromium build or use the cached revision.
+
+## D-018 — Initial support matrix
+
+**Status:** Provisional. **Decision:** The validated development target for Phase 0 is Fedora Linux 44 (KDE Plasma), x86_64, with GTK 3.24.52, WebKitGTK 4.1 (2.54.2), Node 24.22.3, npm 11.19.1, and Rust 1.100.0. Debian is a first-release target but was not exercised in Phase 0; Debian 13 or a release that provides `libwebkit2gtk-4.1-dev` is the expected baseline. AppImage, RPM, and DEB artifacts are not built in Phase 0. **Alternatives:** Claiming Fedora and Debian parity without evidence (rejected). **Reason:** The available machine only represents Fedora. **Consequences:** Phase 6/7 must validate Debian, package formats, clean installs, upgrades, and uninstalls before the release checklist can pass. The original Phase 0 discovery gate for both distro families is explicitly deferred, not silently completed.

@@ -1,0 +1,51 @@
+# Security Requirements
+
+Security is part of the release gate. The proposed threat model is a desktop app that edits untrusted local files and stores notes locally. LiNote does not provide encryption by default; local protection relies on operating-system user account and filesystem controls (decision D-008 in [DECISIONS.md](DECISIONS.md)).
+
+## Assets and trust boundaries
+
+**Assets:** note contents, session state, local database, saved files, settings, release artifacts, update metadata, and user privacy.
+
+**Trust boundaries:** imported TXT/Markdown/`.linote` files; web-rendered editor content; frontend-to-Rust Tauri calls; SQLite; filesystem paths and symlinks; package/install scripts; GitHub release metadata and downloads; build dependencies and CI secrets.
+
+**Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
+
+## Phase 0 implementation status
+
+The foundation implements a narrow subset of these controls and must not be treated as a release-ready security review:
+
+- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, or SQL command.
+- The window CSP restricts scripts/styles to the app and permits IPC plus the Vite dev websocket only.
+- Frontend IPC goes through one typed wrapper. Commands accept typed values, never SQL or arbitrary paths, and validate label/value bounds in the store.
+- SQLite uses parameterized statements, WAL, foreign keys, a busy timeout, and `PRAGMA user_version` migrations. A newer schema is rejected. The database lives in the Tauri app-data directory with directory mode `0700` and database file mode `0600` on Unix.
+- The Phase 0 app makes no network calls and logs no note content. The validation harness renders note-model HTML with escaping and drops unsafe link protocols (`javascript:` etc.).
+- `npm audit --audit-level=high` reported 0 vulnerabilities on 2026-11-25. Rust dependency auditing (`cargo audit`/`cargo deny`), license review, fuzzing, and native-window authorization tests are not yet run; they remain Phase 6 work.
+
+## Required controls
+
+- Use a strict Tauri capability allowlist. Expose typed commands only; validate every argument and enforce size/path constraints in Rust. Do not enable arbitrary shell, unrestricted filesystem, or remote-content execution.
+- Keep remote web content out of privileged webview contexts. Apply a restrictive Content Security Policy, avoid unsafe HTML rendering, sanitize allowed links, and open external URLs only through explicit user action and OS URL handler.
+- Treat all imported content as untrusted. Bound file size, nesting/depth, node count, image/attachment support if added, and parsing time. Reject malformed structures safely with a recoverable user-facing error.
+- Use parameterized SQL, transactions, least-privilege file permissions, schema validation, and tested migrations. Avoid logging note bodies, sensitive paths, or full imported content.
+- Use safe path handling and atomic writes for exports where feasible. Prevent path traversal, symlink surprises, extension confusion, and unintended overwrite. Require user selection for file operations.
+- Preserve recoverable data around migration, autosave, and close/Undo. Do not silently replace corrupt databases or discard canonical content after a failed write.
+- Pin and review dependencies; run Rust and frontend dependency audits, static analysis, secret scanning, and license review in CI and before release. Triage findings and document exceptions.
+- Protect CI/release credentials with least privilege and short-lived credentials where supported. Never store signing keys in the repository. Publish checksums and, where available, signed provenance/artifacts.
+- Update checking must use TLS, fixed/validated origin, strict response schema and version parsing, timeouts, and minimal metadata. Notify only; never auto-download or install. A verified installation script must pin expected project/release origin, verify checksum/signature before installation, explain actions, and avoid piping unchecked network content to a shell.
+
+## Data handling
+
+Notes are local and unencrypted by product decision. Store them in the platform-appropriate user data directory with restrictive permissions where available. Minimize telemetry (initial release should have none unless separately decided), network calls, and retained metadata. Provide a clear way to back up/export notes and document that closing temporary tabs deletes their internal notes after Undo expires.
+
+## Verification plan
+
+- Unit and property tests for serializers, parsers, plain projection/reconciliation, path validation, SQL repository, migration, and close/Undo lifecycle.
+- Fuzz malformed `.linote`, Markdown, and large text inputs; test resource limits and recovery.
+- Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
+- Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.
+- Test upgrade/downgrade and interrupted migration against copied fixtures; preserve evidence and recovery procedure.
+- Review release workflow, checksums/signatures, installation script, update-origin validation, and package install/remove behavior.
+- Track findings with severity, owner, fix, and verification. First release requires no unresolved critical/high findings; medium findings need documented disposition.
+
+Report suspected vulnerabilities privately to the repository security contact once configured; do not publish exploit details before a fix is available. Repository/contact URL remains a placeholder until confirmed.
+
