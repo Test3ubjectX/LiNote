@@ -1,12 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Check, ChevronDown, Monitor, Moon, Palette, Sun } from 'lucide-react';
-import {
-  ACCENT_PRESETS,
-  EDITOR_FONT_OPTIONS,
-  MAX_EDITOR_FONT_SIZE,
-  MIN_EDITOR_FONT_SIZE,
-  accentContrastColour,
-} from './appearanceSettings';
+import { ACCENT_PRESETS, accentContrastColour } from './appearanceSettings';
 import type { ThemeMode } from './appearanceSettings';
 import { useTheme } from './useTheme';
 
@@ -26,15 +20,7 @@ const THEME_OPTIONS: ReadonlyArray<{
 ];
 
 export function ThemeSelector({ open, onOpenChange }: ThemeSelectorProps) {
-  const {
-    preferences,
-    resolvedTheme,
-    setMode,
-    setAccent,
-    setCustomAccent,
-    setEditorFont,
-    setEditorFontSize,
-  } = useTheme();
+  const { preferences, resolvedTheme, setMode, setAccent, setCustomAccent } = useTheme();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -116,41 +102,6 @@ export function ThemeSelector({ open, onOpenChange }: ThemeSelectorProps) {
                 );
               })}
             </div>
-          </fieldset>
-
-          <fieldset className="appearance-group">
-            <legend>Editor text</legend>
-            <label className="appearance-field">
-              <span>Font</span>
-              <select
-                className="appearance-select"
-                aria-label="Editor font"
-                value={preferences.editorFont}
-                onChange={(event) =>
-                  setEditorFont(event.target.value as typeof preferences.editorFont)
-                }
-              >
-                {EDITOR_FONT_OPTIONS.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="appearance-field">
-              <span>Size</span>
-              <input
-                className="appearance-range"
-                type="range"
-                aria-label="Editor font size"
-                min={MIN_EDITOR_FONT_SIZE}
-                max={MAX_EDITOR_FONT_SIZE}
-                step={1}
-                value={preferences.editorFontSize}
-                onChange={(event) => setEditorFontSize(Number(event.target.value))}
-              />
-              <output className="appearance-value">{preferences.editorFontSize}px</output>
-            </label>
           </fieldset>
 
           <fieldset className="appearance-group">

@@ -75,9 +75,11 @@ function separator(id: string): MenuSeparatorDefinition {
 }
 
 /**
- * Phase 1 exposes only the actions that genuinely exist: adding a placeholder tab
- * and opening appearance settings. Everything else is visibly disabled with its
- * planned shortcut instead of pretending to work.
+ * The bar carries only menus whose actions exist: File, Edit, View and Help. A
+ * placeholder menu (all-disabled Format, or a Tools menu holding one feature) adds
+ * noise to a notepad, so spell checking sits in Edit beside the editing actions.
+ * Items that are not implemented yet stay visible but disabled, never pretending
+ * to work.
  */
 export function createMenuDefinitions({
   onNewTab,
@@ -172,19 +174,17 @@ export function createMenuDefinitions({
           shortcut: 'Shift+F3',
           disabled: !hasActiveNote,
         }),
-      ],
-    },
-    {
-      id: 'tools',
-      label: 'Tools',
-      entries: [
+        separator('edit-separator-3'),
+        // Spell checking lives here rather than in a Tools menu: the bar keeps only
+        // the menus whose actions exist, and the language/writing settings belong
+        // beside the other editing actions.
         actionItem(
-          'tools-spell-toggle',
+          'edit-spell-toggle',
           spellEnabled ? 'Disable spell checking' : 'Enable spell checking',
           onToggleSpell,
           { disabled: !spellAvailable && !spellEnabled },
         ),
-        actionItem('tools-spell-settings', 'Spell check settings…', onOpenSpellSettings),
+        actionItem('edit-spell-settings', 'Spell check settings…', onOpenSpellSettings),
       ],
     },
     {
@@ -206,24 +206,6 @@ export function createMenuDefinitions({
         }),
         separator('view-separator-2'),
         disabledItem('view-status-bar', 'Status bar'),
-      ],
-    },
-    {
-      id: 'format',
-      label: 'Format',
-      entries: [
-        disabledItem('format-bold', 'Bold', 'Ctrl+B'),
-        disabledItem('format-italic', 'Italic', 'Ctrl+I'),
-        disabledItem('format-underline', 'Underline', 'Ctrl+U'),
-        disabledItem('format-strikethrough', 'Strikethrough'),
-        separator('format-separator-1'),
-        disabledItem('format-text-colour', 'Text colour'),
-        disabledItem('format-highlight', 'Highlight'),
-        separator('format-separator-2'),
-        disabledItem('format-headings', 'Headings'),
-        disabledItem('format-bulleted-list', 'Bulleted list'),
-        disabledItem('format-numbered-list', 'Numbered list'),
-        disabledItem('format-align', 'Alignment'),
       ],
     },
     {

@@ -47,6 +47,13 @@ import {
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 
+/**
+ * New tabs open in plain-text mode: writing comes first, and formatting stays a
+ * deliberate switch. TXT files are plain by nature too; Markdown keeps its
+ * structure because it carries formatting in the file itself.
+ */
+export const DEFAULT_EDITING_MODE: EditingMode = 'plain';
+
 /** External file association plus the revision and time it was last saved. */
 export interface SessionExternalFile extends ExternalFileAssociation {
   readonly savedAtMs: number;
@@ -487,13 +494,13 @@ export class WorkspaceController {
       const created = await this.repository.createNoteTab(
         DEFAULT_NOTE_TITLE,
         serializeDocument(document),
-        'rich',
+        DEFAULT_EDITING_MODE,
       );
       const session: EditorSession = {
         state: createDocumentEditorState(document),
         baseline: document,
         revision: created.note.revision,
-        mode: 'rich',
+        mode: DEFAULT_EDITING_MODE,
         draft: '',
         projection: '',
         dirty: false,
@@ -580,10 +587,12 @@ export class WorkspaceController {
       const decoded = (await codecForFormat(read.format)).decode(read.text);
       const document = decoded.document;
       const title = boundedExternalTitle(displayFileName(path));
+      const mode: EditingMode = read.format === 'txt' ? 'plain' : 'rich';
+      const projection = mode === 'plain' ? projectDocument(document) : '';
       const created = await this.repository.createFileNoteTab(
         title,
         serializeDocument(document),
-        'rich',
+        mode,
         {
           path: read.path,
           format: read.format,
@@ -597,9 +606,9 @@ export class WorkspaceController {
         state: createDocumentEditorState(document),
         baseline: document,
         revision: created.note.revision,
-        mode: 'rich',
-        draft: '',
-        projection: '',
+        mode,
+        draft: projection,
+        projection,
         dirty: false,
         zoom: 100,
         plainAnchor: 0,
@@ -632,18 +641,16 @@ export class WorkspaceController {
       const decoded = (await codecForFormat(read.format)).decode(read.text);
       const document = decoded.document;
       const title = boundedExternalTitle(titleFromFileName(path));
-      const created = await this.repository.createNoteTab(
-        title,
-        serializeDocument(document),
-        'rich',
-      );
+      const mode: EditingMode = read.format === 'txt' ? 'plain' : 'rich';
+      const projection = mode === 'plain' ? projectDocument(document) : '';
+      const created = await this.repository.createNoteTab(title, serializeDocument(document), mode);
       const session: EditorSession = {
         state: createDocumentEditorState(document),
         baseline: document,
         revision: created.note.revision,
-        mode: 'rich',
-        draft: '',
-        projection: '',
+        mode,
+        draft: projection,
+        projection,
         dirty: false,
         zoom: 100,
         plainAnchor: 0,

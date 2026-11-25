@@ -148,21 +148,23 @@ describe('LiNote application shell', () => {
     expect(screen.getByTestId('status-bar')).toHaveTextContent('No note open');
   });
 
-  it('creates an empty note, switches modes, and reports saved state', async () => {
+  it('creates an empty plain-text note, switches modes, and reports saved state', async () => {
     const user = userEvent.setup();
     await renderReady();
     await createTab(user);
 
     expect(screen.getByTestId('status-bar')).toHaveTextContent('Saved');
     expect(screen.getByTestId('status-bar')).toHaveTextContent('Words 0');
-    expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    // Plain text is the default: writing first, formatting on request.
     expect(screen.getByRole('textbox', { name: 'Plain-text editor' })).toBeInTheDocument();
     expect(screen.getByTestId('status-bar')).toHaveTextContent('Plain text');
 
     await user.click(screen.getByRole('button', { name: 'Rich' }));
     expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    expect(screen.getByRole('textbox', { name: 'Plain-text editor' })).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Plain text');
   });
 
   it('renames, closes, and restores a tab with Undo', async () => {

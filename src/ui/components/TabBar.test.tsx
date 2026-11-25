@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TabBar } from './TabBar';
@@ -94,6 +94,34 @@ describe('TabBar', () => {
     expect(second).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByLabelText('Close First note')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument();
+  });
+
+  it('shows the app mark before the first tab', () => {
+    setup();
+
+    const mark = document.querySelector('.tab-bar-mark');
+    const strip = screen.getByRole('tablist', { name: 'Open notes' });
+    const firstTab = within(strip).getAllByRole('tab')[0] as HTMLElement;
+
+    expect(mark).not.toBeNull();
+    expect(mark?.tagName.toLowerCase()).toBe('svg');
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    const relation = mark ? mark.compareDocumentPosition(firstTab) : 0;
+    expect(relation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the new-tab control inside the strip, after the last tab', () => {
+    setup();
+
+    const strip = screen.getByRole('tablist', { name: 'Open notes' });
+    const newTab = within(strip).getByRole('button', { name: 'New tab' });
+    const tabs = within(strip).getAllByRole('tab');
+    const lastTab = tabs[tabs.length - 1] as HTMLElement;
+
+    expect(newTab).toBeInTheDocument();
+    expect(
+      Boolean(lastTab.compareDocumentPosition(newTab) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
   });
 
   it('selects, closes, and creates tabs', async () => {

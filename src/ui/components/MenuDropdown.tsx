@@ -19,7 +19,10 @@ export function MenuDropdown({ menu, open, onToggle, onClose }: MenuDropdownProp
     const firstEnabled = panel?.querySelector<HTMLButtonElement>(
       '[role="menuitem"]:not(:disabled)',
     );
-    (firstEnabled ?? panel)?.focus();
+    // A menu whose commands are all disabled has nothing to receive focus, so the
+    // trigger keeps it. Focusing the panel instead would draw a focus ring around
+    // the whole popover and announce an element the user cannot act on.
+    firstEnabled?.focus();
   }, [open]);
 
   function closeAndFocusTrigger() {
@@ -71,6 +74,15 @@ export function MenuDropdown({ menu, open, onToggle, onClose }: MenuDropdownProp
         aria-controls={open ? panelId : undefined}
         onClick={onToggle}
         onKeyDown={(event) => {
+          if (open && event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+            return;
+          }
+          if (open && event.key === 'Tab') {
+            onClose();
+            return;
+          }
           if (event.key === 'ArrowDown') {
             event.preventDefault();
             if (!open) onToggle();

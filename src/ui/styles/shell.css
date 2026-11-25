@@ -12,43 +12,160 @@
   flex: 0 0 auto;
 }
 
-/* Tabs */
+/* Tabs. A tab is a chip rather than a folder tab: fully rounded, tinted with the
+   accent when active, and vertically centred in the strip. */
 .tab-bar {
-  align-items: flex-end;
-  background: var(--bg-app);
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
   height: var(--tab-height);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 .tab-strip {
-  align-items: flex-end;
+  align-items: center;
   display: flex;
   flex: 1 1 auto;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 
+/* Stands in for the window icon that the removed title bar used to show. */
+.tab-bar-mark {
+  align-self: center;
+  display: block;
+  flex: 0 0 auto;
+  height: 16px;
+  margin: 0 6px 0 2px;
+  width: 16px;
+}
+
 .tab-strip::-webkit-scrollbar {
   display: none;
+}
+
+/* Window controls for the undecorated window, aligned with the tab strip. */
+.window-controls {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  height: 100%;
+  margin-left: var(--space-1);
+}
+
+.window-control {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  width: 30px;
+}
+
+.window-control:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.window-control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.window-control-close:hover {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+/* Resize borders for the undecorated window. Wayland gives no server-side frame,
+   so GTK cannot resize from the edges on its own; these strips start the drag.
+   They sit above content but are only 4-10 px wide. */
+.window-resize {
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 60;
+}
+
+.window-resize-edge {
+  pointer-events: auto;
+  position: fixed;
+}
+
+.window-resize-north {
+  cursor: ns-resize;
+  height: 4px;
+  inset: 0 10px auto;
+}
+
+.window-resize-south {
+  cursor: ns-resize;
+  height: 4px;
+  inset: auto 10px 0;
+}
+
+.window-resize-east {
+  cursor: ew-resize;
+  inset: 10px 0 10px auto;
+  width: 4px;
+}
+
+.window-resize-west {
+  cursor: ew-resize;
+  inset: 10px auto 10px 0;
+  width: 4px;
+}
+
+.window-resize-north-east {
+  cursor: nesw-resize;
+  height: 10px;
+  inset: 0 0 auto auto;
+  width: 10px;
+}
+
+.window-resize-north-west {
+  cursor: nwse-resize;
+  height: 10px;
+  inset: 0 auto auto 0;
+  width: 10px;
+}
+
+.window-resize-south-east {
+  cursor: nwse-resize;
+  height: 10px;
+  inset: auto 0 0 auto;
+  width: 10px;
+}
+
+.window-resize-south-west {
+  cursor: nesw-resize;
+  height: 10px;
+  inset: auto auto 0 0;
+  width: 10px;
 }
 
 .tab {
   align-items: center;
   border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--radius-pill);
   display: flex;
   flex: 0 1 190px;
-  height: calc(var(--tab-height) - 5px);
+  height: 28px;
   max-width: 220px;
   min-width: 96px;
   position: relative;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 .tab:hover {
@@ -56,26 +173,15 @@
 }
 
 .tab[data-active='true'] {
-  background: var(--bg-editor);
-  border-color: var(--border);
-  box-shadow: var(--shadow-tab);
-}
-
-.tab[data-active='true']::after {
-  background: var(--accent);
-  border-radius: 2px 2px 0 0;
-  bottom: -1px;
-  content: '';
-  height: 2px;
-  left: 0;
-  position: absolute;
-  right: 0;
+  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .tab-select {
   align-items: center;
   background: none;
   border: 0;
+  border-radius: inherit;
   display: flex;
   flex: 1 1 auto;
   gap: var(--space-1);
@@ -94,7 +200,7 @@
 }
 
 .tab[data-active='true'] .tab-title {
-  color: var(--text-primary);
+  color: var(--accent);
   font-weight: var(--weight-medium);
 }
 
@@ -107,8 +213,15 @@
 }
 
 .tab-close {
-  margin-right: 3px;
+  height: 20px;
+  margin-right: 4px;
   opacity: 0.45;
+  width: 20px;
+}
+
+.tab-close:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 
 .tab:hover .tab-close,
@@ -118,7 +231,8 @@
 }
 
 .new-tab {
-  margin-bottom: 5px;
+  flex: 0 0 auto;
+  margin: 0 0 0 2px;
 }
 
 /* Editor */
@@ -134,11 +248,13 @@
   overflow: auto;
 }
 
+/* The note is the application: it fills the editor region edge to edge, with only
+   a small inset so text does not touch the window or the scrollbar. */
 .editor-surface {
-  margin: 0 auto;
-  max-width: 840px;
+  margin: 0;
   min-height: 100%;
-  padding: clamp(24px, 4vw, 48px) clamp(20px, 6vw, 64px) 72px;
+  padding: var(--space-4) var(--space-5) 72px;
+  width: 100%;
 }
 
 .editor-placeholder {
@@ -183,10 +299,10 @@
 .editor-empty-region {
   display: flex;
   flex-direction: column;
-  margin: 0 auto;
-  max-width: 840px;
+  margin: 0;
   min-height: 100%;
-  padding: clamp(24px, 4vw, 48px) clamp(20px, 6vw, 64px) 72px;
+  padding: var(--space-3) var(--space-4) 64px;
+  width: 100%;
 }
 
 .editor-empty-region .editor-no-notes {
@@ -195,25 +311,25 @@
   padding: 0;
 }
 
-/* Status bar */
+/* Status bar. Chrome and note share one surface, so the status line is spacing
+   rather than a filled strip, and save state reads as a small pill. */
 .status-bar {
   align-items: center;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border);
-  color: var(--text-secondary);
+  background: transparent;
+  color: var(--text-muted);
   display: flex;
   flex: 0 0 var(--statusbar-height);
   font-size: var(--text-xs);
-  gap: var(--space-3);
+  gap: var(--space-4);
   justify-content: space-between;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   user-select: none;
 }
 
 .status-group {
   align-items: center;
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -222,21 +338,16 @@
   white-space: nowrap;
 }
 
-.status-group .status-item + .status-item::before {
-  background: var(--border-strong);
-  content: '';
-  height: 10px;
-  left: calc(var(--space-3) / -2);
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1px;
-}
-
 .status-save {
   align-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
   display: flex;
   gap: 6px;
+  height: 20px;
+  padding: 0 var(--space-2);
 }
 
 .status-dot {

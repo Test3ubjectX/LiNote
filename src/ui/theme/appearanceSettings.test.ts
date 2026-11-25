@@ -4,11 +4,7 @@ import {
   APPEARANCE_STORAGE_KEY,
   DEFAULT_APPEARANCE,
   accentContrastColour,
-  MAX_EDITOR_FONT_SIZE,
-  MIN_EDITOR_FONT_SIZE,
-  clampEditorFontSize,
   isAccentId,
-  isEditorFontId,
   isThemeMode,
   loadAppearancePreferences,
   normalizeHexColour,
@@ -29,10 +25,10 @@ function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
 }
 
 describe('appearance settings', () => {
-  it('uses light and blue as the defaults', () => {
+  it('uses light and muted orange as the defaults', () => {
     expect(parseAppearancePreferences(null)).toEqual(DEFAULT_APPEARANCE);
     expect(DEFAULT_APPEARANCE.mode).toBe('light');
-    expect(DEFAULT_APPEARANCE.accent).toBe('blue');
+    expect(DEFAULT_APPEARANCE.accent).toBe('orange');
   });
 
   it('round-trips valid preferences through storage', () => {
@@ -67,17 +63,20 @@ describe('appearance settings', () => {
     expect(isThemeMode('system')).toBe(true);
     expect(isThemeMode('sepia')).toBe(false);
     expect(isAccentId('rose')).toBe(true);
-    expect(isAccentId('orange')).toBe(false);
+    expect(isAccentId('orange')).toBe(true);
+    expect(isAccentId('magenta')).toBe(false);
     expect(normalizeHexColour('#AABBCC')).toBe('#aabbcc');
     expect(normalizeHexColour('#abc')).toBeNull();
     expect(normalizeHexColour(null)).toBeNull();
   });
 
   it('resolves preset accents for each theme', () => {
-    const preferences = { ...DEFAULT_APPEARANCE, accent: 'blue' as const };
-    expect(resolveAccentColour(preferences, 'light')).toBe('#1d4ed8');
-    expect(resolveAccentColour(preferences, 'dark')).toBe('#7aa2ff');
-    expect(ACCENT_PRESETS).toHaveLength(5);
+    const blue = { ...DEFAULT_APPEARANCE, accent: 'blue' as const };
+    expect(resolveAccentColour(blue, 'light')).toBe('#1d4ed8');
+    expect(resolveAccentColour(blue, 'dark')).toBe('#7aa2ff');
+    expect(resolveAccentColour(DEFAULT_APPEARANCE, 'light')).toBe('#b85c2b');
+    expect(resolveAccentColour(DEFAULT_APPEARANCE, 'dark')).toBe('#efa97e');
+    expect(ACCENT_PRESETS).toHaveLength(6);
   });
 
   it('uses the custom accent when selected', () => {
@@ -96,40 +95,6 @@ describe('appearance settings', () => {
     expect(accentContrastColour('#000000')).toBe('#ffffff');
     expect(accentContrastColour('#ffffff')).toBe('#101318');
     expect(accentContrastColour('invalid')).toBe('#ffffff');
-  });
-
-  it('clamps editor font size and rejects unknown font families', () => {
-    expect(clampEditorFontSize(15)).toBe(15);
-    expect(clampEditorFontSize(2)).toBe(MIN_EDITOR_FONT_SIZE);
-    expect(clampEditorFontSize(999)).toBe(MAX_EDITOR_FONT_SIZE);
-    expect(clampEditorFontSize(15.6)).toBe(16);
-    expect(clampEditorFontSize('15')).toBe(DEFAULT_APPEARANCE.editorFontSize);
-    expect(clampEditorFontSize(Number.NaN)).toBe(DEFAULT_APPEARANCE.editorFontSize);
-    expect(clampEditorFontSize(Infinity)).toBe(DEFAULT_APPEARANCE.editorFontSize);
-
-    expect(isEditorFontId('serif')).toBe(true);
-    expect(isEditorFontId('comic')).toBe(false);
-  });
-
-  it('parses editor text preferences field by field', () => {
-    const parsed = parseAppearancePreferences(
-      JSON.stringify({
-        mode: 'dark',
-        accent: 'rose',
-        customAccent: '#000000',
-        editorFont: 'mono',
-        editorFontSize: 18,
-      }),
-    );
-    expect(parsed.editorFont).toBe('mono');
-    expect(parsed.editorFontSize).toBe(18);
-    expect(parsed.mode).toBe('dark');
-
-    const fallback = parseAppearancePreferences(
-      JSON.stringify({ editorFont: 'comic', editorFontSize: 'large' }),
-    );
-    expect(fallback.editorFont).toBe(DEFAULT_APPEARANCE.editorFont);
-    expect(fallback.editorFontSize).toBe(DEFAULT_APPEARANCE.editorFontSize);
   });
 
   it('returns defaults when storage cannot be read', () => {

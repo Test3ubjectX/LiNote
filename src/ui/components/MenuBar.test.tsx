@@ -154,6 +154,44 @@ describe('MenuBar', () => {
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
   });
 
+  it('shows only the four real menus, without Tools or Format', () => {
+    setup();
+
+    const triggers = screen
+      .getAllByRole('menuitem')
+      .map((trigger) => trigger.textContent?.trim() ?? '');
+
+    expect(triggers).toEqual(['File', 'Edit', 'View', 'Help']);
+    expect(screen.queryByRole('menuitem', { name: 'Tools' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Format' })).not.toBeInTheDocument();
+  });
+
+  it('keeps spell checking reachable from the Edit menu', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    expect(await screen.findByRole('menuitem', { name: /^Disable spell checking/ })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Spell check settings…' })).toBeVisible();
+  });
+
+  it('keeps focus on the trigger for a menu with no enabled commands', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    const help = screen.getByRole('menuitem', { name: 'Help' });
+    await user.click(help);
+
+    const panel = await screen.findByRole('menu');
+    expect(help).toHaveFocus();
+    expect(panel).not.toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
+
   it('exposes the appearance trigger in the menu bar', async () => {
     const user = userEvent.setup();
     setup();

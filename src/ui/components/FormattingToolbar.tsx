@@ -5,6 +5,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  ChevronDown,
   Highlighter,
   Italic,
   Link2,
@@ -16,6 +17,12 @@ import {
 } from 'lucide-react';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import { ColourPicker } from './ColourPicker';
+import {
+  DEFAULT_HIGHLIGHT_COLOUR,
+  DEFAULT_TEXT_COLOUR,
+  HIGHLIGHT_SWATCHES,
+  TEXT_COLOUR_SWATCHES,
+} from './colourPalette';
 import { ModeSwitch } from './ModeSwitch';
 import { Separator } from './Separator';
 import { ToolbarButton } from './ToolbarButton';
@@ -65,8 +72,8 @@ export function FormattingToolbar({
   onOpenLink,
   onModeChange,
 }: FormattingToolbarProps) {
-  const [lastTextColour, setLastTextColour] = useState('#1c2430');
-  const [lastHighlight, setLastHighlight] = useState('#fef08a');
+  const [lastTextColour, setLastTextColour] = useState(DEFAULT_TEXT_COLOUR);
+  const [lastHighlight, setLastHighlight] = useState(DEFAULT_HIGHLIGHT_COLOUR);
 
   const richEnabled = mode === 'rich' && state !== null;
   const disabled = !richEnabled;
@@ -93,6 +100,8 @@ export function FormattingToolbar({
     highlight: state ? currentHighlightColour(state) : null,
     textColourMixed: state ? markPresence(state, markTypes.textColor) === 'mixed' : false,
     highlightMixed: state ? markPresence(state, markTypes.highlight) === 'mixed' : false,
+    textColourPresence: state ? markPresence(state, markTypes.textColor) : 'inactive',
+    highlightPresence: state ? markPresence(state, markTypes.highlight) : 'inactive',
     fontFamilyMixed: state ? markPresence(state, markTypes.fontFamily) === 'mixed' : false,
     fontSizeMixed: state ? markPresence(state, markTypes.fontSize) === 'mixed' : false,
   };
@@ -165,6 +174,9 @@ export function FormattingToolbar({
           disabled={disabled}
           mixed={active.textColourMixed}
           icon={<Palette size={14} aria-hidden="true" />}
+          options={TEXT_COLOUR_SWATCHES}
+          hasMark={active.textColourPresence !== 'inactive'}
+          onClear={() => run(clearInlineMark(markTypes.textColor))}
           onChange={(colour) => {
             setLastTextColour(colour);
             run(setInlineMark(markTypes.textColor, { color: colour }));
@@ -176,6 +188,9 @@ export function FormattingToolbar({
           disabled={disabled}
           mixed={active.highlightMixed}
           icon={<Highlighter size={14} aria-hidden="true" />}
+          options={HIGHLIGHT_SWATCHES}
+          hasMark={active.highlightPresence !== 'inactive'}
+          onClear={() => run(clearInlineMark(markTypes.highlight))}
           onChange={(colour) => {
             setLastHighlight(colour);
             run(setInlineMark(markTypes.highlight, { color: colour }));
@@ -186,72 +201,81 @@ export function FormattingToolbar({
       <Separator />
 
       <div className="toolbar-group">
-        <select
-          className="toolbar-select select-font"
-          aria-label="Font family"
-          title="Font family"
-          value={familyValue}
-          disabled={disabled}
-          onChange={(event) => {
-            const family = event.target.value;
-            if (!family) run(clearInlineMark(markTypes.fontFamily));
-            else run(setInlineMark(markTypes.fontFamily, { family }));
-          }}
-        >
-          <option value="">Default</option>
-          {active.fontFamilyMixed && (
-            <option value="__mixed" disabled>
-              Mixed
-            </option>
-          )}
-          {FONT_FAMILIES.map((family) => (
-            <option key={family.id} value={family.id}>
-              {family.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="toolbar-select select-size"
-          aria-label="Font size"
-          title="Font size"
-          value={formattedSizeValue}
-          disabled={disabled}
-          onChange={(event) => {
-            const size = event.target.value;
-            if (!size) run(clearInlineMark(markTypes.fontSize));
-            else run(setInlineMark(markTypes.fontSize, { size }));
-          }}
-        >
-          <option value="">Auto</option>
-          {active.fontSizeMixed && (
-            <option value="__mixed" disabled>
-              Mixed
-            </option>
-          )}
-          {sizeOptions.map((size) => (
-            <option key={size} value={size}>
-              {size.replace('px', '')}
-            </option>
-          ))}
-        </select>
-        <select
-          className="toolbar-select select-heading"
-          aria-label="Paragraph style"
-          title="Paragraph style"
-          value={active.blockStyle}
-          disabled={disabled || active.inList}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value === 'normal' || value === 'h1' || value === 'h2' || value === 'h3') {
-              run(setBlockStyle(value));
-            }
-          }}
-        >
-          <option value="normal">Normal</option>
-          <option value="h1">Heading 1</option>
-          <option value="h2">Heading 2</option>
-          <option value="h3">Heading 3</option>
-        </select>
+        <span className="toolbar-select-wrap select-font">
+          <select
+            className="toolbar-select"
+            aria-label="Font family"
+            title="Font family"
+            value={familyValue}
+            disabled={disabled}
+            onChange={(event) => {
+              const family = event.target.value;
+              if (!family) run(clearInlineMark(markTypes.fontFamily));
+              else run(setInlineMark(markTypes.fontFamily, { family }));
+            }}
+          >
+            <option value="">Default</option>
+            {active.fontFamilyMixed && (
+              <option value="__mixed" disabled>
+                Mixed
+              </option>
+            )}
+            {FONT_FAMILIES.map((family) => (
+              <option key={family.id} value={family.id}>
+                {family.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="toolbar-select-chevron" size={12} aria-hidden="true" />
+        </span>
+        <span className="toolbar-select-wrap select-size">
+          <select
+            className="toolbar-select"
+            aria-label="Font size"
+            title="Font size"
+            value={formattedSizeValue}
+            disabled={disabled}
+            onChange={(event) => {
+              const size = event.target.value;
+              if (!size) run(clearInlineMark(markTypes.fontSize));
+              else run(setInlineMark(markTypes.fontSize, { size }));
+            }}
+          >
+            <option value="">Auto</option>
+            {active.fontSizeMixed && (
+              <option value="__mixed" disabled>
+                Mixed
+              </option>
+            )}
+            {sizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size.replace('px', '')}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="toolbar-select-chevron" size={12} aria-hidden="true" />
+        </span>
+        <span className="toolbar-select-wrap select-heading">
+          <select
+            className="toolbar-select"
+            aria-label="Paragraph style"
+            title="Paragraph style"
+            value={active.blockStyle}
+            disabled={disabled || active.inList}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'normal' || value === 'h1' || value === 'h2' || value === 'h3') {
+                run(setBlockStyle(value));
+              }
+            }}
+          >
+            <option value="normal">Normal</option>
+            <option value="h1">Heading 1</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+          </select>
+          <ChevronDown className="toolbar-select-chevron" size={12} aria-hidden="true" />
+        </span>
       </div>
 
       <Separator />

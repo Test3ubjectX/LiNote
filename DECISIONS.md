@@ -12,7 +12,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 ## D-003 — Rich text default with reversible mode switch
 
-**Status:** Accepted; reconciliation policy implemented and tested provisionally (see D-013). New notes start in rich-text mode. Users can switch between rich and plain editing without a destructive document/file conversion. The canonical internal rich document is retained on mode switch; switching back without edits restores it exactly. Plain mode is a deterministic text projection. After edits in plain mode, arbitrary formatting recovery is impossible in ambiguous cases; the implementation preserves all mappable formatting, documents the default behavior for unmappable content, and never claims universal preservation.
+**Status:** Accepted; reconciliation policy implemented and tested provisionally (see D-013). New notes originally started in rich-text mode; the default is now plain text (D-047). Users can switch between rich and plain editing without a destructive document/file conversion. The canonical internal rich document is retained on mode switch; switching back without edits restores it exactly. Plain mode is a deterministic text projection. After edits in plain mode, arbitrary formatting recovery is impossible in ambiguous cases; the implementation preserves all mappable formatting, documents the default behavior for unmappable content, and never claims universal preservation.
 
 ## D-004 — External format semantics
 
@@ -188,6 +188,72 @@ This file records agreed product decisions and implementation choices. Update it
 
 **Status:** Accepted. **Context:** Tauri rejects IPC calls with plain strings, and `rusqlite` errors include internal detail such as column names. Phase 6 found that the interface discarded those strings (showing generic fallbacks) while a storage fault could surface raw SQL terminology or, worse, look like an empty workspace. **Decision:** `StoreError::user_message()` maps each variant to stable, non-technical text inside the store crate; the Tauri `store_error` helper uses it. The frontend routes every caught value through `describeError(cause, fallback)`, which understands `Error`, string and `{ message }` shapes. Load failures are rendered as an alert above the empty state so a damaged database can never look like a fresh workspace. **Alternatives:** Returning structured error objects (deferred: a larger JSON contract change for every command); logging the raw error instead (rejected by LOGGING.md: no unnecessary diagnostics and no content in logs). **Reason:** Users get actionable messages, and internals stay in the backend where they can be inspected during development. **Consequences:** Debugging a storage fault requires reproducing it locally rather than reading the UI text; tests assert the mapping and the empty-state banner.
 
-## D-047 — Editor font family and size are appearance settings, persisted with the theme
+## D-047 — Plain text is the default; text styling lives in the toolbar
 
-**Status:** Accepted. **Context:** AGENTS.md has always required editor font and size settings; Phase 0–5 shipped fixed CSS tokens and only a per-tab zoom. **Decision:** Extend the appearance preferences object with `editorFont` (sans/system/serif/mono) and `editorFontSize` (12–28, default 15). They parse field by field with clamping, persist in the existing SQLite `appearance` setting (and its local-storage mirror), and are applied as the `--font-editor` and `--editor-font-size` CSS variables by `ThemeProvider`. This needs no schema migration and is included in backups automatically. **Alternatives:** A separate settings table key per font (rejected: splits one visual concern across keys); adding columns to `workspace_tabs` (rejected: font size is an application preference, not per-tab state); a font-size zoom slider only (rejected: does not satisfy the font-family requirement). **Reason:** It closes a documented product gap with the smallest change, inside the existing appearance model and its migration/validation path. **Consequences:** Font size is global to the editor, distinct from per-tab zoom; invalid or out-of-range stored values fall back to a clamped default instead of preventing startup.
+**Status:** Accepted. Supersedes the rich-text default stated in D-013 and the appearance-font control that an earlier draft of this record added.
+
+**Context:** LiNote is a notepad first. Opening a blank note with rich-text chrome in front of the user implies formatting is the task, and the appearance popover duplicated font family and size, which the formatting toolbar already applies to the selected text.
+
+**Decision:** New tabs and opened/imported TXT files open in plain-text mode through `DEFAULT_EDITING_MODE` in the workspace controller; Markdown opens rich because the file itself carries structure. The appearance popover contains theme and accent colour only. Font family and size are per-selection `font_family`/`font_size` marks applied from the toolbar, and clearing a text colour or highlight is a “no colour” swatch in the same palette as the presets, since a colour input can only choose a colour and a bare × beside it was not self-explanatory.
+
+**Alternatives:** A "default editing mode" setting (rejected for now: adds a preference to change a default the user just chose, and mode is one click away); keeping the appearance font controls (rejected: two places to change the same visual property, one of them global and the other per selection); remembering the last used mode (rejected: new notes must be predictable).
+
+**Reason:** The default matches the product's writing-first purpose, and each visual property has exactly one control. TXT opening as plain is consistent with what the file contains; Markdown keeps its structure.
+
+**Consequences:** Existing notes keep their stored mode; only new tabs default to plain. Zoom (session) and the toolbar's per-selection styling remain the ways to change text size on screen. Documented in README, ARCHITECTURE and the manual verification notes.
+
+## D-048 — The main window is undecorated and draws its own chrome
+
+**Status:** Accepted.
+
+**Context:** On Wayland the compositor supplies the title bar; KDE's bar added a full-width strip above the tab row and, because LiNote ships no desktop entry during development, KWin showed its generic Wayland icon (an orange "W") in that bar and in the taskbar. The product has one window with a tab strip at the top, so the bar competed with the note for vertical space and duplicated the tab row's role.
+
+**Decision:** `decorations` is false for the `main` window. The tab bar becomes the window's grab handle (`data-tauri-drag-region="deep"`; interactive elements opt out automatically), double-clicking it toggles maximise, and `WindowControls` renders minimise/maximise-restore/close at the right end of the strip. Because Wayland gives an undecorated client no resize border, the component also renders eight thin fixed resize strips that call `startResizeDragging`, and hides them while maximised. The window is still closed through the existing `onCloseRequested` flush path, so the close button cannot skip a save.
+
+**Alternatives:** Keeping the compositor title bar (rejected: the user asked to remove it, and it duplicates the tab strip); a fully decorative header with only a drag area (rejected: without controls the window cannot be minimised, maximised or closed from the keyboard-free pointer workflow); relying on GTK to resize an undecorated window (rejected: there is no resize frame under Wayland, so edges must start the drag explicitly).
+
+**Reason:** The note gets the window's full height, the controls match the app's own tokens, and window management stays available.
+
+**Consequences:** Window chrome is now app-drawn; compositor-specific title-bar menus (for example KDE's Alt+Space window menu) still work, but users of other desktop environments see the same controls. Because Wayland assigns the taskbar icon from the app id, the icon still needs a `dev.linote.app.desktop` entry with `Icon=dev.linote.app` (installed for the development checkout) — the PNGs in `src-tauri/icons` are used by the window itself and by packages.
+
+## D-049 — Muted orange is the default accent; the app mark returns before the first tab
+
+**Status:** Accepted.
+
+**Context:** LiNote shipped with a blue accent, and removing the title bar also removed the window icon from the frame (D-048). The user asked for a muted orange accent by default, an icon in the same colour, and the icon placed just before the first tab.
+
+**Decision:** Add an `orange` preset — `#b85c2b` on light, `#efa97e` on dark — and make it `DEFAULT_APPEARANCE.accent`; the `--accent` fallback in `tokens.css` matches. The packaged icon keeps the Lucide `notepad-text` glyph, now in `#d0854f` (the mid tone of that accent) on transparency. `AppMark` draws the same paths inline at the start of the tab strip, immediately before the first tab, and a unit test compares its paths and colour with `src-tauri/icons/notepad-text.svg`.
+
+**Alternatives:** A single orange for both themes (rejected: `#d0854f` fails contrast as accent text on white, and `#b85c2b` is too dark on the dark chrome); making the mark follow `--accent` (rejected: the taskbar icon cannot follow it, so the window mark would disagree with the app icon); an `<img>` for the mark (rejected: the production CSP is `img-src 'none'`, and inline SVG needs no image request).
+
+**Reason:** A warm, low-saturation orange suits a notepad, each theme gets a legible accent, and the mark restores the window identity the title bar used to carry.
+
+**Consequences:** New installs and reset defaults start orange; stored preferences are not migrated, so an existing custom colour stays until the user changes it. The glyph and colour exist twice (`notepad-text.svg`, `AppMark.tsx`) and are kept in sync by a test. The taskbar icon needs a desktop entry naming the icon (`Icon=linote-orange` in the development entry) because Wayland takes the icon from the compositor's app-id lookup.
+
+## D-050 — The menu bar keeps only real menus, and the app icon is bevelled
+
+**Status:** Accepted.
+
+**Context:** The menu bar carried six menus. **Format** was entirely disabled placeholders left over from the editor plan, and **Tools** held spell checking and nothing else. The user asked for both to be removed, and for the app icon to look 3D.
+
+**Decision:** Remove the `tools` and `format` menus. Move `Enable/Disable spell checking` and `Spell check settings…` into **Edit**, after the find actions and a separator, with ids `edit-spell-*`. The bar is File, Edit, View, Help. For the icon, keep the Lucide `notepad-text` glyph and build depth from three stacked copies inside the SVG — a dark extrusion (`#7d4117`, offset 0.55/0.7), a light bevel rim (`#ffdcbc`, offset −0.34/−0.34) and a gradient face (`#f3b98f` → `#d0854f` → `#a95a22`) — plus one `feDropShadow`. `AppMark` uses the same layers.
+
+**Alternatives:** Keep Tools as the spell-check home (rejected: one feature does not justify a top-level menu, and the user asked for it to go); drop spell-check settings entirely (rejected: removes working functionality); make the icon 3D with a bitmap bevel or an isometric redraw (rejected: stops matching the Lucide outline, and bitmaps blur at 32 px and 16 px); rely on the drop shadow alone for depth (rejected: SVG filters can be unavailable, and the glyph would fall back to flat).
+
+**Reason:** A notepad's menu bar should list only what works, and spell checking is an editing concern that belongs beside the other Edit actions. Depth from shapes survives every renderer and keeps the glyph crisp down to 16 px, where the tab-strip mark is drawn.
+
+**Consequences:** No menu entry is lost. Any future spell-check entry must be added to Edit, not to a new Tools menu. The glyph exists twice (`notepad-text.svg`, `AppMark.tsx`) in three layers each; `AppMark.test.tsx` compares the distinct paths, the bevel transforms and the gradient stops against the packaged vector. Heavier bevel offsets must be checked at 16 px and 32 px first.
+
+## D-051 — A rounder, quieter interface: one surface, pill chips, space instead of rules
+
+**Status:** Accepted.
+
+**Context:** After Phases 0–6 the interface worked but read as four equal-weight bands of chrome separated by hairlines, with mostly 4 px corners. The user asked for a modern, sleek, round look and chose the "Quiet editorial" direction from three mockups, asking for more horizontal separation.
+
+**Decision:** Keep the layout and the four regions, but change the visual language. All chrome (tab strip, menu bar, toolbar, status bar) shares the application surface with no fills, and the only structural line is one hairline under the tab strip. Tabs become 28 px pill chips inside a 40 px strip; the active chip is accent-tinted with accent text, and the top accent line is removed. Icon targets in the toolbar become 26 px circles with no divider rules — 2 px inside a group, 18 px between groups. The mode switch is a capsule, the find bar is a floating card with the panel radius, and the status line ends in a save pill. The radius scale moves to 8/10/14 px plus pills; panels, menus and dialogs use 14 px. Menus open under their trigger's left edge; the old `:last-child` right-alignment is removed.
+
+**Alternatives:** "Round & airy" (kept the filled bands and only raised radii — rejected by the user as not enough change); "Floating paper" (chrome and editor as raised cards on a tinted canvas — rejected as a structural change that would complicate the undecorated window's drag regions and cost writing height); keeping the toolbar divider rules (rejected: rules, fills and spacing together over-separate a 42 px row); rounding the window silhouette (rejected: an undecorated Wayland window with CSS-rounded corners shows black wedges).
+
+**Reason:** A notepad should let the note lead. Removing fills and rules gives the writing surface the contrast, while pills and space carry the structure. The change is almost entirely tokens and CSS, so behaviour, keyboard flow and the existing tests stay intact.
+
+**Consequences:** Component radii and row heights now come from the token scale; a one-off radius or height in a component is a review finding. The Help-menu regression is covered by a geometry test. Chrome no longer draws its own boundaries, so new regions must be separated by spacing or tone rather than adding a border back. Density is unchanged: the toolbar grew 2 px and the tab strip 2 px, while the tabs themselves are shorter. Window corners stay square on purpose.

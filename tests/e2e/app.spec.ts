@@ -7,6 +7,13 @@ async function createTab(page: Page) {
   await expect(page.getByRole('tab', { name: 'Untitled note' }).last()).toBeVisible();
 }
 
+/** Plain text is the default, so rich-mode tests opt in explicitly. */
+async function createRichTab(page: Page) {
+  await createTab(page);
+  await page.getByRole('button', { name: 'Rich' }).click();
+  await expect(page.getByRole('textbox', { name: 'Document editor' })).toBeVisible();
+}
+
 async function waitForSaved(page: Page) {
   const status = page.getByTestId('status-bar');
   await expect(status).toContainText('Unsaved changes');
@@ -36,6 +43,15 @@ test('loads the application shell with all major regions in order', async ({ pag
   expect(tops.every((top) => top >= 0)).toBe(true);
 });
 
+test('opens new tabs in plain-text mode by default', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+
+  await expect(page.getByRole('textbox', { name: 'Plain-text editor' })).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toContainText('Plain text');
+  await expect(page.getByRole('button', { name: 'Plain' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('opens a menu, shows file actions, and closes with Escape', async ({ page }) => {
   await page.goto('/');
 
@@ -49,6 +65,29 @@ test('opens a menu, shows file actions, and closes with Escape', async ({ page }
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('opens the Help menu under its trigger, inside the window', async ({ page }) => {
+  await page.goto('/');
+
+  const trigger = page.getByRole('menuitem', { name: 'Help' });
+  await trigger.click();
+
+  const panel = page.getByRole('menu');
+  await expect(panel).toBeVisible();
+
+  const triggerBox = await trigger.boundingBox();
+  const panelBox = await panel.boundingBox();
+  const viewport = page.viewportSize();
+  expect(triggerBox).not.toBeNull();
+  expect(panelBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  if (!triggerBox || !panelBox || !viewport) return;
+
+  // Regression: the last menu used to anchor its panel to its right edge, which
+  // pushed the panel off the left side of the window.
+  expect(panelBox.x).toBeGreaterThanOrEqual(triggerBox.x);
+  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(viewport.width);
 });
 
 test('changes theme and accent, and restores them after reload', async ({ page }) => {
@@ -97,7 +136,7 @@ test('remains usable in a narrow window', async ({ page }) => {
 
 test('edits, formats, and round-trips through plain-text mode', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   const status = page.getByTestId('status-bar');
 
@@ -136,7 +175,7 @@ test('edits, formats, and round-trips through plain-text mode', async ({ page })
 
 test('applies headings, lists, and inline marks from the toolbar', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -162,9 +201,54 @@ test('applies headings, lists, and inline marks from the toolbar', async ({ page
   );
 });
 
+test('applies a text colour and clears it from the palette', async ({ page }) => {
+  await page.goto('/');
+  await createRichTab(page);
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('Tinted');
+  await page.keyboard.press('Control+A');
+
+  // The panel lists the colours and a crossed-out "no colour" as equal choices.
+  await page.getByRole('button', { name: 'Text colour' }).click();
+  await expect(page.getByRole('dialog', { name: 'Text colour options' })).toBeVisible();
+  await page.getByRole('button', { name: 'Text colour: Blue' }).click();
+  await expect(page.locator('.ProseMirror span[style*="color"]')).toHaveText('Tinted');
+  await expect(page.locator('.ProseMirror span[style*="color"]')).toHaveCSS(
+    'color',
+    'rgb(29, 78, 216)',
+  );
+
+  await page.getByRole('button', { name: 'Text colour' }).click();
+  await expect(page.getByRole('button', { name: 'Text colour: Blue' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'No text colour' }).click();
+  await expect(page.locator('.ProseMirror span[style*="color"]')).toHaveCount(0);
+  await expect(page.locator('.ProseMirror')).toHaveText('Tinted');
+});
+
+test('keeps a highlight and clears it from the palette', async ({ page }) => {
+  await page.goto('/');
+  await createRichTab(page);
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('Marked');
+  await page.keyboard.press('Control+A');
+
+  await page.getByRole('button', { name: 'Highlight colour' }).click();
+  await page.getByRole('button', { name: 'Highlight colour: Green' }).click();
+  await expect(page.locator('.ProseMirror span[style*="background-color"]')).toHaveText('Marked');
+
+  await page.getByRole('button', { name: 'Highlight colour' }).click();
+  await page.getByRole('button', { name: 'No highlight colour' }).click();
+  await expect(page.locator('.ProseMirror span[style*="background-color"]')).toHaveCount(0);
+});
+
 test('finds and replaces in rich-text mode', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('alpha beta alpha');
@@ -209,7 +293,7 @@ test('replaces matches in plain-text mode with native undo', async ({ page }) =>
 
 test('opens the link dialog, rejects unsafe schemes, and applies a safe link', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -235,12 +319,12 @@ test('opens the link dialog, rejects unsafe schemes, and applies a safe link', a
 
 test('keeps independent documents per tab', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('First tab');
 
-  await createTab(page);
+  await createRichTab(page);
   await page.keyboard.type('Second tab');
   await expect(editor).toHaveText('Second tab');
 
@@ -254,7 +338,7 @@ test('keeps independent documents per tab', async ({ page }) => {
 
 test('enables menu undo for rich editing and disables it in plain mode', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('menu undo');
@@ -272,7 +356,7 @@ test('enables menu undo for rich editing and disables it in plain mode', async (
 
 test('supports list keyboard shortcuts', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -302,7 +386,7 @@ test('changes editor zoom from the View menu', async ({ page }) => {
 
 test('persists note content and restores the workspace after reload', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('Persisted note content');
@@ -360,7 +444,7 @@ test('moves tabs with the keyboard alternative', async ({ page }) => {
 
 test('closes with middle click and restores content through Undo', async ({ page }) => {
   await page.goto('/');
-  await createTab(page);
+  await createRichTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('Recoverable text');

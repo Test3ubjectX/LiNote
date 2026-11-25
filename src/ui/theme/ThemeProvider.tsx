@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  EDITOR_FONT_STACKS,
   accentContrastColour,
-  clampEditorFontSize,
   getSystemTheme,
   loadAppearancePreferences,
   normalizeHexColour,
@@ -13,7 +11,6 @@ import { persistAppearance } from './appearanceService';
 import type {
   AccentId,
   AppearancePreferences,
-  EditorFontId,
   ResolvedTheme,
   SettingsStorage,
   ThemeMode,
@@ -61,8 +58,6 @@ export function ThemeProvider({
     const accent = resolveAccentColour(preferences, resolvedTheme);
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-contrast', accentContrastColour(accent));
-    root.style.setProperty('--editor-font-size', `${preferences.editorFontSize}px`);
-    root.style.setProperty('--font-editor', EDITOR_FONT_STACKS[preferences.editorFont]);
   }, [preferences, resolvedTheme]);
 
   useEffect(() => {
@@ -84,33 +79,9 @@ export function ThemeProvider({
     setPreferences((current) => ({ ...current, accent: 'custom', customAccent: normalized }));
   }, []);
 
-  const setEditorFont = useCallback((editorFont: EditorFontId) => {
-    setPreferences((current) => ({ ...current, editorFont }));
-  }, []);
-
-  const setEditorFontSize = useCallback((size: number) => {
-    setPreferences((current) => ({ ...current, editorFontSize: clampEditorFontSize(size) }));
-  }, []);
-
   const value = useMemo<ThemeContextValue>(
-    () => ({
-      preferences,
-      resolvedTheme,
-      setMode,
-      setAccent,
-      setCustomAccent,
-      setEditorFont,
-      setEditorFontSize,
-    }),
-    [
-      preferences,
-      resolvedTheme,
-      setMode,
-      setAccent,
-      setCustomAccent,
-      setEditorFont,
-      setEditorFontSize,
-    ],
+    () => ({ preferences, resolvedTheme, setMode, setAccent, setCustomAccent }),
+    [preferences, resolvedTheme, setMode, setAccent, setCustomAccent],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

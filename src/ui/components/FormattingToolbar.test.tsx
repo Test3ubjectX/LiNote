@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorState } from 'prosemirror-state';
@@ -10,13 +10,17 @@ import { createEmptyDocument } from '../../editor/model/document';
 import { linoteSchema } from '../../editor/model/schema';
 import type { EditingMode } from '../workspace/useWorkspace';
 
-function documentWith(content: 'bold' | 'heading' | 'font') {
+function documentWith(content: 'bold' | 'heading' | 'font' | 'colour') {
   const paragraph = linoteSchema.nodes['paragraph'];
   const heading = linoteSchema.nodes['heading'];
   const doc = linoteSchema.nodes['doc'];
   const bold = linoteSchema.marks['bold'];
   const fontFamily = linoteSchema.marks['font_family'];
-  if (!paragraph || !heading || !doc || !bold || !fontFamily) throw new Error('schema');
+  const textColour = linoteSchema.marks['text_color'];
+  const highlight = linoteSchema.marks['highlight'];
+  if (!paragraph || !heading || !doc || !bold || !fontFamily || !textColour || !highlight) {
+    throw new Error('schema');
+  }
 
   if (content === 'bold') {
     return doc.create(null, [
@@ -28,6 +32,16 @@ function documentWith(content: 'bold' | 'heading' | 'font') {
   }
   if (content === 'heading') {
     return doc.create(null, [heading.create({ level: 2 }, linoteSchema.text('Title'))]);
+  }
+  if (content === 'colour') {
+    return doc.create(null, [
+      paragraph.create(null, [
+        linoteSchema.text('tinted', [
+          textColour.create({ color: '#ff0000' }),
+          highlight.create({ color: '#fef08a' }),
+        ]),
+      ]),
+    ]);
   }
   return doc.create(null, [
     paragraph.create(null, [linoteSchema.text('styled', [fontFamily.create({ family: 'serif' })])]),
@@ -107,6 +121,41 @@ describe('FormattingToolbar', () => {
     const fontState = select(createDocumentEditorState(documentWith('font')), 1, 7);
     rerender(<Harness key="font" initial={fontState} />);
     expect(screen.getByRole('combobox', { name: 'Font family' })).toHaveValue('serif');
+  });
+
+  it('clears highlight and text colour from the palette panel', async () => {
+    const user = userEvent.setup();
+    const initial = select(createDocumentEditorState(documentWith('colour')), 1, 7);
+    render(<Harness initial={initial} />);
+
+    const textTrigger = screen.getByRole('button', { name: 'Text colour' });
+    const highlightTrigger = screen.getByRole('button', { name: 'Highlight colour' });
+
+    await user.click(textTrigger);
+    const textPanel = screen.getByRole('dialog', { name: 'Text colour options' });
+    expect(within(textPanel).getByRole('button', { name: 'No text colour' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'No text colour' }));
+    expect(screen.queryByRole('dialog', { name: 'Text colour options' })).not.toBeInTheDocument();
+
+    await user.click(textTrigger);
+    expect(screen.getByRole('button', { name: 'No text colour' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Text colour options' })).not.toBeInTheDocument();
+
+    await user.click(highlightTrigger);
+    await user.click(screen.getByRole('button', { name: 'No highlight colour' }));
+    await user.click(highlightTrigger);
+    expect(screen.getByRole('button', { name: 'No highlight colour' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('opens the link dialog and switches editing mode', async () => {

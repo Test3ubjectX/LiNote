@@ -57,7 +57,8 @@ Detailed results and the manual procedure are in [NATIVE_VERIFICATION.md](NATIVE
 ### Settings
 
 - Appearance, spell and editor preferences reviewed end to end; every value is parsed field by field with a safe default, so one invalid field cannot block startup.
-- Added the missing **editor font family and size** settings (AGENTS.md requirement) inside the existing appearance model: clamped 12–28 px, persisted in SQLite, mirrored to local storage, applied as CSS variables, covered by unit tests. No schema migration.
+- Removed the global **editor text** (font family/size) group from the appearance panel after review: the formatting toolbar already applies font family and size to the selection, so two controls changed the same visual property. The appearance panel is theme and accent only (D-047).
+- New tabs and opened/imported TXT files now open in **plain-text mode**; Markdown still opens rich (D-047). Existing notes keep their stored mode.
 - Confirmed zoom is intentionally session state; per-tab zoom reset after restart is documented rather than changed.
 - Settings persistence and migration verified by unit tests and by restarting the real application.
 
@@ -117,6 +118,35 @@ Recorded in [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md).
 6. Production CSP carried dev origins and weak directives → tightened.
 7. Stale Rust MSRV and Node engine floor → corrected.
 
+## Post-Phase-6 interface refinements (uncommitted)
+
+Requested by the product owner before Phase 7, implemented with tests and verified on
+the rebuilt release binary:
+
+1. Toolbar font/size/paragraph selects normalised to one height, padding and drawn chevron, so they align (`controls.css`, `FormattingToolbar.tsx`).
+2. Plain text is the default for new tabs and TXT files (`DEFAULT_EDITING_MODE`, D-047).
+3. Text colour and highlight open a palette panel — presets, a crossed-out “no colour” swatch that removes the mark, and a custom colour field (`ColourPicker.tsx`, `colourPalette.ts`).
+4. A `--border-subtle` hairline token now draws the chrome dividers, and the note surface fills the editor region (the 840 px centred column and large padding are gone, leaving a 12/16 px inset).
+5. The new-tab `+` sits after the last tab inside the scrollable strip.
+6. The appearance panel keeps theme and accent only; editor-text controls were removed.
+7. The OS title bar is gone: the `main` window is undecorated and the tab strip carries minimise/maximise-restore/close, drags the window, and toggles maximise on double click. Eight fixed edge strips keep an undecorated Wayland window resizable (`WindowControls.tsx`, D-048; capabilities gained only the matching window permissions).
+8. The app icon is the Lucide `notepad-text` glyph in muted orange, bevelled into a solid 3D object (extrusion, light rim and gradient face as three stacked SVG layers plus one drop shadow) on transparency; `src-tauri/icons/README.md` records the layer recipe, the ISC licence and regeneration commands. The taskbar shows it through a `dev.linote.app.desktop` entry with `Icon=linote-3d` (installed for the development checkout, not a packaged artefact).
+9. **Muted orange** is the default accent (`#b85c2b` light, `#efa97e` dark) — a new `orange` preset, `DEFAULT_APPEARANCE`, and the `--accent` fallback. Saved preferences are not rewritten by the app.
+10. The app mark (`AppMark`) draws the same bevelled notepad glyph before the first tab, inline so the `img-src 'none'` CSP stays; a unit test guards drift from the packaged SVG.
+11. The menu bar carries File, Edit, View and Help only; the placeholder Format menu and the single-feature Tools menu are removed, and spell checking moved into Edit.
+12. Visual refresh (D-051): pill tab chips on one chrome surface, 8/10/14 px radius scale, circular toolbar targets with 18 px group spacing, capsule mode switch, floating find bar, save pill, and the menu geometry fix so every dropdown opens under its trigger and stays on screen.
+13. The DesignGuidelines token table, corner scale, row heights and component descriptions match the refreshed interface; the Help-menu regression is covered by a Playwright geometry test.
+
+Coverage added: toolbar alignment structure is visual; clear-mark behaviour, plain
+default, tab-strip placement and appearance scope have unit/Playwright assertions.
+`WindowControls` has unit tests for minimise/maximise/restore/close and edge resize,
+and the real window was driven through AT-SPI: `New tab` produced a plain tab with the
+`Plain` toggle pressed, `Maximise window` became `Restore window`, and `Close window`
+flushed and exited (see NATIVE_VERIFICATION rows 22–24).
+The one pre-existing flaky property (Markdown trailing-whitespace round trip) was
+reproduced (a code span whose content ends in whitespace), reformulated as a
+fixed-point property, and kept as an explicit regression test.
+
 ## Verified versus unverified
 
 | Area | Verified | Not verified |
@@ -153,8 +183,8 @@ Recorded in [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md).
 | TypeScript | `npm run typecheck` | Pass |
 | ESLint | `npm run lint` | Pass |
 | Prettier | `npm run format:check` | Pass |
-| Frontend tests | `npx vitest run` | Pass, 36 files / 270 tests (1 opt-in perf file skipped) |
-| Playwright | `npm run test:e2e` | Pass, 21 tests (stable over 3 consecutive full runs) |
+| Frontend tests | `npx vitest run` | Pass, 39 files / 288 tests (1 opt-in perf file skipped) |
+| Playwright | `npm run test:e2e` | Pass, 25 tests |
 | Rust formatting | `cargo fmt --all --check` | Pass |
 | Clippy | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Pass |
 | Cargo tests | `cargo test --workspace --locked` | Pass, 66 tests (29 app modules + 32 store + 5 store property tests); 2 ignored perf tests |

@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe('ThemeProvider', () => {
-  it('applies the default light theme and blue accent', () => {
+  it('applies the default light theme and muted orange accent', () => {
     render(
       <ThemeProvider persist={false}>
         <Probe />
@@ -85,7 +85,7 @@ describe('ThemeProvider', () => {
     );
 
     expect(document.documentElement.dataset['theme']).toBe('light');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#1d4ed8');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#b85c2b');
     expect(screen.getByTestId('resolved')).toHaveTextContent('light');
   });
 
@@ -102,7 +102,7 @@ describe('ThemeProvider', () => {
     await user.click(screen.getByRole('button', { name: 'Go dark' }));
     expect(document.documentElement.dataset['theme']).toBe('dark');
     expect(screen.getByTestId('resolved')).toHaveTextContent('dark');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#7aa2ff');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#efa97e');
 
     await user.click(screen.getByRole('button', { name: 'Teal accent' }));
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#5eead4');
@@ -144,19 +144,6 @@ describe('ThemeProvider', () => {
 
     await user.click(screen.getByRole('button', { name: 'Go dark' }));
     expect(screen.getByTestId('mode')).toHaveTextContent('dark');
-  });
-
-  it('applies editor font family and size as CSS variables', () => {
-    render(
-      <ThemeProvider
-        persist={false}
-        initialPreferences={{ ...DEFAULT_APPEARANCE, editorFont: 'mono', editorFontSize: 20 }}
-      >
-        <Probe />
-      </ThemeProvider>,
-    );
-    expect(document.documentElement.style.getPropertyValue('--editor-font-size')).toBe('20px');
-    expect(document.documentElement.style.getPropertyValue('--font-editor')).toContain('monospace');
   });
 
   it('throws when useTheme is used outside the provider', () => {

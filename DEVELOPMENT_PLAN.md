@@ -144,7 +144,7 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - Offline spell checking through system Hunspell dictionaries (`spellbook`), with suggestions, ignore, personal dictionary, enable/disable, language selection, and decoration-only rendering.
 - Document-only printing through the WebKitGTK print dialog and PDF export through a temporary file plus atomic rename, both using a print-only portal and light A4 layout.
 - Local backup/restore: SQLite online snapshot in a validated `.linote-backup` ZIP, explicit confirmation, private staging, integrity/schema/checksum rejection, safety copy, rollback, interrupted-restore recovery, and reload after success.
-- Menus and shortcuts: Edit Find/Replace/Find next/previous, Tools spell controls, File Print/Export PDF/Backup/Restore; Ctrl+F/H/P; F3/Shift+F3.
+- Menus and shortcuts: Edit Find/Replace/Find next/previous and spell controls (moved to Edit in D-050), File Print/Export PDF/Backup/Restore; Ctrl+F/H/P; F3/Shift+F3.
 - Persisted spell preferences in the existing settings table; no schema migration required.
 
 **Acceptance evidence:**

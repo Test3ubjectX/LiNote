@@ -1,12 +1,17 @@
 /* Editor surface, ProseMirror content, plain mode, dialogs, mode switch */
 /* Find and replace */
+/* The find bar is a floating card rather than another full-width band, so it
+   reads as a temporary tool above the note. */
 .find-bar {
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
 }
 
 .find-row {
@@ -24,13 +29,13 @@
 .find-input {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   color: var(--text-primary);
   flex: 1 1 180px;
   font-size: var(--text-sm);
   height: var(--control-sm);
   min-width: 80px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 .find-input:focus-visible {
@@ -290,16 +295,18 @@
   padding: 0 var(--space-2);
 }
 
-/* Editing-mode switch pinned at the right of the toolbar */
+/* Editing-mode switch pinned at the right of the toolbar, as a capsule so it
+   reads as one control rather than two loose words. */
 .mode-switch {
   align-items: center;
-  background: var(--bg-surface);
-  border-left: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
   display: flex;
   flex: 0 0 auto;
   gap: 2px;
   margin-left: auto;
-  padding-left: var(--space-2);
+  padding: 2px;
   position: sticky;
   right: 0;
 }
@@ -307,14 +314,14 @@
 .mode-switch-button {
   align-items: center;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
   color: var(--text-secondary);
   display: inline-flex;
   font-size: var(--text-xs);
   gap: 4px;
-  height: var(--control-sm);
-  padding: 0 var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-3);
   white-space: nowrap;
 }
 
@@ -330,23 +337,12 @@
 
 .mode-switch-button[aria-pressed='true'] {
   background: var(--accent-subtle);
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   color: var(--accent);
 }
 
 .toolbar-button[aria-pressed='mixed'] {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--accent);
-}
-
-.colour-picker[data-disabled='true'] {
-  opacity: 0.38;
-  pointer-events: none;
-}
-
-.colour-picker[data-mixed='true'] {
-  outline: 1px dashed var(--accent);
-  outline-offset: 1px;
 }
 
 /* Link dialog */

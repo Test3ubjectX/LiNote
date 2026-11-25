@@ -45,8 +45,6 @@ describe('appearance settings migration', () => {
       mode: 'dark',
       accent: 'violet',
       customAccent: '#123456',
-      editorFont: DEFAULT_APPEARANCE.editorFont,
-      editorFontSize: DEFAULT_APPEARANCE.editorFontSize,
     });
 
     const stored = await repository.loadSettings();

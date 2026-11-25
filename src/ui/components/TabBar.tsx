@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
+import { AppMark } from './AppMark';
 import { IconButton } from './IconButton';
+import { WindowControls } from './WindowControls';
 import { TabContextMenu } from './TabContextMenu';
 import { TabItem } from './TabItem';
 import type { WorkspaceTab } from '../workspace/useWorkspace';
@@ -134,7 +136,13 @@ export function TabBar({
   }
 
   return (
-    <div className="tab-bar" data-testid="tab-bar">
+    // The bar is also the window's grab handle: the window is undecorated, so the
+    // empty strip area drags it and a double click toggles maximise. Tabs and
+    // buttons are interactive elements, which the drag region skips.
+    <div className="tab-bar" data-testid="tab-bar" data-tauri-drag-region="deep">
+      {/* The removed title bar carried the window icon; the mark keeps that identity
+          at the start of the strip, immediately before the first tab. */}
+      <AppMark />
       <div
         className="tab-strip"
         role="tablist"
@@ -186,10 +194,14 @@ export function TabBar({
             }}
           />
         ))}
+        {/* The new-tab control follows the last tab so it moves with the strip
+            instead of sitting at the far edge of the window. */}
+        <IconButton label="New tab" tooltip="New tab" className="new-tab" onClick={onNewTab}>
+          <Plus size={16} aria-hidden="true" />
+        </IconButton>
       </div>
-      <IconButton label="New tab" tooltip="New tab" className="new-tab" onClick={onNewTab}>
-        <Plus size={16} aria-hidden="true" />
-      </IconButton>
+
+      <WindowControls />
 
       {contextMenu && contextTab && (
         <TabContextMenu

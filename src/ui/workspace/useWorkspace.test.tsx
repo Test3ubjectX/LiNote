@@ -61,12 +61,13 @@ afterEach(() => {
 });
 
 describe('persistent workspace controller', () => {
-  it('creates an empty rich note and reports it saved', async () => {
+  it('creates an empty plain-text note and reports it saved', async () => {
     const { repository } = makeRepository();
     const controller = await start(repository);
     const tab = await createNote(controller);
 
-    expect(tab.session.mode).toBe('rich');
+    expect(tab.session.mode).toBe('plain');
+    expect(tab.session.draft).toBe('');
     expect(tab.session.dirty).toBe(false);
     expect(tab.session.saveStatus).toBe('saved');
     expect(tab.session.state.doc.textContent).toBe('');
@@ -162,6 +163,8 @@ describe('persistent workspace controller', () => {
     const { repository } = makeRepository();
     const first = await start(repository);
     const tab = await createNote(first);
+    // Rich cursor restoration is what this test covers; plain starts by default.
+    first.switchMode('rich');
     const inserted = insertText(first, 'Hello persisted');
     const state = first.getSnapshot().activeTab?.session.state;
     if (!state) throw new Error('state');

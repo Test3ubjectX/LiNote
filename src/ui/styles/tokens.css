@@ -23,7 +23,7 @@
 
   --leading-tight: 1.2;
   --leading-normal: 1.5;
-  --leading-relaxed: 1.65;
+  --leading-relaxed: 1.7;
 
   /* Spacing */
   --space-1: 4px;
@@ -33,19 +33,20 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  /* Corners */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  /* Corners. The interface is deliberately round: chips and icon targets are
+     pills, fields and menu items are softly rounded, panels are larger still. */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
   /* Sizing */
-  --control-sm: 24px;
-  --control-md: 28px;
-  --control-lg: 32px;
-  --tab-height: 38px;
-  --menubar-height: 34px;
-  --toolbar-height: 40px;
+  --control-sm: 26px;
+  --control-md: 30px;
+  --control-lg: 34px;
+  --tab-height: 40px;
+  --menubar-height: 32px;
+  --toolbar-height: 42px;
   --statusbar-height: 26px;
 
   /* Motion */
@@ -61,7 +62,7 @@
   --z-tooltip: 40;
 
   /* Accent defaults; ThemeProvider overrides --accent and --accent-contrast. */
-  --accent: #1d4ed8;
+  --accent: #b85c2b;
   --accent-contrast: #ffffff;
   --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent);
   --focus-ring: var(--accent);
@@ -79,12 +80,13 @@
   --text-muted: #66707f;
   --border: #dce1e8;
   --border-strong: #c5ced9;
+  /* Hairline dividers between chrome regions: present, not an outline. */
+  --border-subtle: #eaedf2;
   --danger: #b42318;
   --warning: #a16207;
   --success: #16794a;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #000000);
   --shadow-popover: 0 12px 32px rgb(15 23 42 / 14%), 0 2px 6px rgb(15 23 42 / 8%);
-  --shadow-tab: 0 1px 2px rgb(15 23 42 / 6%);
 }
 
 [data-theme='dark'] {
@@ -100,10 +102,10 @@
   --text-muted: #7f8b9c;
   --border: #29313c;
   --border-strong: #3a4553;
+  --border-subtle: #1e252e;
   --danger: #ff8b80;
   --warning: #fbbf24;
   --success: #5bd99a;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, #ffffff);
   --shadow-popover: 0 16px 40px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
-  --shadow-tab: 0 1px 2px rgb(0 0 0 / 28%);
 }

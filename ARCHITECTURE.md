@@ -262,13 +262,15 @@ Closing a file-associated tab whose external file is stale prompts Save/Discard/
 
 ## Appearance settings
 
-Mode (light/dark/system), accent colour (preset or custom hex), and editor font family
-and size are stored as one JSON value under the `appearance` setting, parsed field by
-field so a single invalid field falls back to its default without discarding the
-others. Font size is clamped to 12–28 px and applied as `--editor-font-size`; family
-maps to a stack in `--font-editor`. The Phase 1 local-storage value migrates once and
-remains a mirror for browser preview. Per-tab zoom is session state, not a persisted
-preference.
+Mode (light/dark/system) and accent colour (preset or custom hex) are stored as one
+JSON value under the `appearance` setting, parsed field by field so a single invalid
+field falls back to its default without discarding the others. Font family and size are
+not appearance preferences: the formatting toolbar applies them to the selection as
+`font_family`/`font_size` marks, so text styling lives with the text it affects. The
+Phase 1 local-storage value migrates once and remains a mirror for browser preview.
+Per-tab zoom is session state, not a persisted preference. New tabs and TXT files open
+in plain-text mode (`DEFAULT_EDITING_MODE`); Markdown opens rich because the file
+carries structure.
 
 ## Appearance settings migration
 
@@ -283,6 +285,24 @@ preference.
 
 Window closing is intercepted in the frontend: autosave/view saves flush (with a 2 s timeout), then a typed `exit_app` command terminates the process. If the process is killed before the callback, committed autosaves remain recoverable.
 
+## Window chrome
+
+The `main` window is created with `decorations: false`; LiNote draws its own chrome
+(D-048). The tab bar is the drag region (`data-tauri-drag-region="deep"`, which the
+injected Tauri script skips for interactive elements) and a double click toggles
+maximise. `WindowControls` renders minimise, maximise/restore and close at the right
+end of the strip, plus eight fixed resize strips that call `startResizeDragging` so an
+undecorated window is still resizable under Wayland; those strips are removed while
+maximised. The close button calls the normal `Window.close()`, so the existing
+`onCloseRequested` flush path runs before `exit_app`.
+
+The window's taskbar icon comes from the desktop environment, not from the webview: on
+Wayland the compositor maps the GTK app id (`dev.linote.app`) to a `.desktop` entry and
+its `Icon`. `src-tauri/icons` holds the PNG set used by the window and by packages; the
+development checkout therefore needs a matching user-level
+`~/.local/share/applications/dev.linote.app.desktop` entry to show the icon in the
+taskbar instead of the compositor's generic Wayland fallback.
+
 ## Editor architecture (Phases 0–2)
 
 The production editor uses raw ProseMirror (D-025) with the canonical schema v2: paragraphs, headings 1–3, flat lists, and bold/italic/underline/strikethrough/link/colour/highlight/font-family/font-size/alignment marks. Plain mode is a projection; replacement edits are reconciled with line anchors → token anchors → character alignment. Unchanged content keeps marks/alignment; inserted characters inherit nearest marks; completely rewritten lines lose marks; new lines are paragraphs; splits/merges follow the documented block rules. The rendering and reconciliation guarantees/limitations from Phase 2 remain unchanged.
@@ -294,7 +314,7 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - Unsafe link schemes are rejected in schema parsing, the link dialog, Markdown import, and document validation; editor links do not navigate the webview.
 - External file work is Rust-only. Commands accept only absolute paths of at most 4096 bytes without `..`, reject symbolic links, enforce the `.txt`/`.md` extension, and reject files over 10 MiB or invalid UTF-8/UTF-16. A session allowlist contains paths chosen in a native dialog plus associated paths loaded from SQLite at startup; every read/stat/write must match it. Writes preserve existing permissions and use a temporary file plus rename.
 - Conflict fingerprints combine size, modification time, and an FNV-1a content hash. They detect accidental external edits, not deliberate forgery.
-- The frontend receives text and metadata, never a file descriptor or unrestricted filesystem API. The Tauri capability allowlist remains `core:default`; the dialog plugin is used from Rust, not exposed as a frontend command.
+- The frontend receives text and metadata, never a file descriptor or unrestricted filesystem API. The Tauri capability allowlist is `core:default` plus the window-management permissions the app-drawn title bar needs (minimise, toggle-maximise, is-maximised, close, start-dragging, internal toggle-maximize, start-resize-dragging); the dialog plugin is used from Rust, not exposed as a frontend command, and there is no shell, unrestricted filesystem, network or SQL permission.
 - Spell checking is entirely local. Only candidate words cross IPC (bounded and debounced); no document text is sent to a remote service, and dictionary loading is restricted to fixed system directories with validated language identifiers.
 - Backups are ZIPs with exactly `manifest.json` and `linote.db`; entry names are never used as paths. Restore rejects traversal, symlinks, duplicates, unknown entries, oversized entries, bad checksums, unsupported formats/versions, and newer schemas. Staging and the pre-restore safety copy use private app-data directories/files with `0600` permissions. No backup encryption is implemented (out of scope).
 - Print/PDF use the same escaping renderer as the editor preview and never inject imported HTML. PDF targets are absolute `.pdf` paths from a dialog, reject traversal/symlinks/read-only files, and are written through a temporary file.

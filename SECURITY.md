@@ -14,7 +14,7 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
-- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phases 1–4 added no permissions. Native file dialogs are called from Rust through `tauri-plugin-dialog`; its frontend commands are not exposed by the capability set.
+- Tauri capability allowlist is `core:default` plus window-management permissions added for the app-drawn title bar (minimise, toggle-maximise, is-maximised, close, start-dragging, internal toggle-maximize, start-resize-dragging). There is no shell, unrestricted filesystem, network, or SQL command. Phases 1–4 added no permissions. Native file dialogs are called from Rust through `tauri-plugin-dialog`; its frontend commands are not exposed by the capability set.
 - The window CSP restricts scripts/styles to the app and permits IPC plus the Vite dev websocket only.
 - Frontend IPC goes through one typed wrapper. Commands accept typed values, never SQL or arbitrary paths, and validate label/value bounds in the store.
 - SQLite uses parameterized statements, WAL, foreign keys, a busy timeout, and `PRAGMA user_version` migrations. A newer schema is rejected. The database lives in the Tauri app-data directory with directory mode `0700` and database file mode `0600` on Unix.
@@ -38,7 +38,7 @@ The project implements a narrow subset of these controls and must not be treated
 - The database and WAL/SHM files are restricted to `0600` inside a `0700` app-data directory. The frontend receives no database path for SQL/file operations and cannot issue SQL.
 - Close-retention records contain a note reference rather than a duplicate document. Expired records and unopened notes are cleaned transactionally at startup and during normal operation.
 - Single-instance behavior uses the Tauri plugin; a second process exits without opening a second database/workspace. The shutdown path flushes through typed commands and adds no shell/filesystem capability.
-- No note content is logged. The editor/persistence layer adds no Tauri permissions; the capability allowlist remains `core:default`.
+- No note content is logged. The editor/persistence layer adds no Tauri permissions; the allowlist stays limited to core APIs and window management.
 - Icon-only controls require an accessible label and tooltip; the shared control components enforce this. Menus and tabs use explicit ARIA state and keyboard handling.
 - `lucide-react` was reviewed under the dependency policy: one tree-shaken icon library, no runtime network behaviour, no telemetry, ISC licence.
 - CI uses read-only repository permissions and no secrets. The workflow has not yet run on GitHub because no remote is configured.

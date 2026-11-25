@@ -48,7 +48,7 @@ export function MenuBar({ menus, appearanceOpen, onAppearanceOpenChange }: MenuB
   }
 
   return (
-    <div className="menu-bar" ref={barRef} data-testid="menu-bar">
+    <div className="menu-bar" ref={barRef} data-testid="menu-bar" data-tauri-drag-region="deep">
       <div
         className="menu-list"
         role="menubar"

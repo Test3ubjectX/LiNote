@@ -9,9 +9,12 @@ could not be, and the exact manual steps that remain.
 
 **Automation limits (why some rows say “not executable”):** this machine has no
 `xdotool`, `ydotool`, `wtype` or `kdotool`, no `tesseract`, and no passwordless
-`sudo`. Under a Wayland session there is no supported way for an agent to click GTK
-menus or answer native dialogs. Screenshots were captured with `spectacle`; PDFs were
-inspected with `pdfinfo`/`pdftotext`; the database with `sqlite3`.
+`sudo`. The session sets `NO_AT_BRIDGE=1`, which hides GTK apps from AT-SPI; launching
+the build with `env -u NO_AT_BRIDGE` exposes the WebKit content, and `pyatspi` can then
+activate buttons and read toggle states (rows 22–23). It still cannot drag the
+pointer, right-click, or answer a native file dialog. Screenshots were captured with
+`spectacle`; PDFs were inspected with `pdfinfo`/`pdftotext`; the database with
+`sqlite3`.
 
 ## Verified on the real desktop build
 
@@ -27,17 +30,34 @@ inspected with `pdfinfo`/`pdftotext`; the database with `sqlite3`.
 | 8 | Load-failure visibility | seeded a BLOB in a TEXT column | PASS — after the Phase 6 fix, an alert is shown instead of a silent empty state |
 | 9 | Plain-mode rendering and spell checking | seeded plain note, screenshot crop | PASS — red wavy underlines on `wrld`, `helo`; flagged words identical to `hunspell -l en_US` for a 7-word sample |
 | 10 | Spell dictionary availability | installed `en_US` | PASS — loaded, checked, suggests |
-| 11 | Editor font size/family setting applies | `editorFont: mono`, size 20 in SQLite | PASS — editor renders monospaced at the larger size |
 | 12 | Crash recovery | `kill -9` while running, then relaunch | PASS — `PRAGMA integrity_check` = ok, 3 tabs intact, relaunch serves workspace in ~360 ms |
 | 13 | Single-instance | second launch while first runs | PASS at process level — second exits 0, process count stays 1, first stays alive |
 | 14 | PDF export pipeline (platform) | WebKitGTK print probe with the app's print CSS | PASS — 7-page A4 PDF, Unicode/headings/lists/marks preserved, correct pagination |
 | 15 | Backup restore determinism | Rust integration tests on real archives | PASS — snapshot, validate, apply, rollback, interrupted recovery |
 | 16 | File permissions | `ls -l` after launch | PASS — data dir 0700; db/wal/shm 0600 |
+| 17 | New-tab control follows the last tab | screenshot of the tab strip | PASS — `+` sits immediately after the open tab, not at the window edge |
+| 18 | Toolbar selects align; colour palette reachable | screenshot of the toolbar | PASS — font, size and paragraph selects share height and baseline; colour triggers show the active colour |
+| 19 | Hairline chrome dividers | screenshot | PASS — tab strip, menu bar, toolbar and status bar separators are a faint hairline rather than a drawn border |
+| 19a | Note fills the editor width | screenshot | PASS — text begins 16 px from the window edge; no centred 840 px column |
+| 20 | Appearance panel is theme and accent only | Playwright (real browser UI) | PASS — the editor-text group is gone; theme/accent still apply and persist |
+| 21 | New tab opens in plain-text mode | Playwright `opens new tabs in plain-text mode by default` | PASS — plain editor and `Plain text` status; Verified in the real UI, not by a native click |
+| 22 | New tab opens in plain-text mode (native window) | AT-SPI: activate `New tab`, read the `Plain` toggle and the editor role | PASS — a second tab appears with `Plain` pressed and the `Plain-text editor` entry exposed |
+| 23 | OS title bar removed; controls work | screenshots + AT-SPI on the real window | PASS — no compositor title bar; `Maximise window` becomes `Restore window` and back; `Close window` flushed and exited (`pgrep` = 0) |
+| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-3d` | PASS — the bevelled muted-orange notepad glyph (Lucide `notepad-text`) replaces the orange “W” fallback |
+| 25 | Drag the window; resize from every edge | needs pointer drag | NOT RUN — `start_dragging`/`start_resize_dragging` paths are wired but cannot be injected here |
+| 26 | App mark before the first tab; muted orange accent | active-window screenshot | PASS — the bevelled notepad mark sits left of the first tab, and the tab line / mode switch / status dot use `#efa97e` in dark mode |
+| 27 | Menu bar holds File, Edit, View, Help only; spell checking under Edit | active-window screenshot + AT-SPI on the real window | PASS — no Tools or Format triggers; opening Edit shows `Disable spell checking` and `Spell check settings…` |
+| 28 | Rounder chrome: pill tabs, circular toolbar targets, capsule mode switch, save pill | light/dark screenshots of the real bundle in Chromium + native dark window screenshot | PASS — active tab is an accent-tinted chip, groups are separated by space, the status line ends in a save pill |
+| 29 | Each menu opens under its trigger and stays inside the window | Playwright `opens the Help menu under its trigger, inside the window` + native Help screenshot | PASS — Help panel x equals the trigger's left edge, its right edge stays inside the viewport, and the panel draws no focus ring of its own |
 
 The PDF probe used the same `PrintOperation` settings as `printing.rs`
 (`output-uri`, `output-file-format=pdf`, A4, 18/16 mm margins) and the real
 `@media print` rules from `src/ui/styles/editor.css`. It validates the platform
 pipeline and the print stylesheet, **not** the menu → command wiring.
+
+Rows 17–19 were captured after the interface refinements below. Row 21 is a Playwright
+assertion; row 22 repeats it on the real window through AT-SPI, which is the stronger
+check. Row 24 needs the development desktop entry described in the manual procedure.
 
 `pdfinfo`: `Pages: 7`, `Page size: 595 x 842 pts (A4)`. `pdftotext`: “Grüße”, “café”,
 “naïve Unicode”, “Section 45” all present; the link is text, not a `/Annots`
@@ -57,6 +77,11 @@ These require clicking GTK menus or answering native file dialogs:
 | F | Find/replace bar driven by real clicks (behaviour covered by Vitest + Playwright) | Needs clicks |
 | G | Second-instance window raise/focus | Needs visual confirmation of focus |
 | H | Appearance panel interactions (theme/accent/font widgets) | Needs clicks; values verified by setting them directly |
+
+AT-SPI can activate menu items and buttons when the app is launched with
+`NO_AT_BRIDGE` unset, so these are now reachable in principle; they were not re-run
+this round because the dialogs behind them still need a person to choose paths and
+confirm.
 
 Their logic paths are covered by automated tests: controller-level file flows with an
 injected file service, backup/restore integration tests, print-HTML tests, and
@@ -82,10 +107,34 @@ Run `npm run tauri:dev` and use disposable files in `/tmp`.
    confirmation dialog, then that the pre-backup state returns after reload; restart
    and confirm persistence. Then point Restore at a truncated `.linote-backup` and
    confirm it is rejected without touching the workspace.
-5. **Spell** — toggle in Tools, change language, right-click a misspelled word,
+5. **Spell** — toggle in Edit, change language, right-click a misspelled word,
    accept a suggestion, Ignore, Add to dictionary, restart and confirm the personal
    word persists.
 6. **Single instance** — with LiNote open, launch the binary again from a terminal;
    confirm the existing window is raised and no second window appears.
+
+**Taskbar icon on Wayland:** the compositor maps the app id to a desktop entry, so a
+raw `target/release/linote` launch shows the generic Wayland glyph. Install the
+development entry once (paths must match this checkout):
+
+```bash
+for size in 32x32 128x128 256x256 512x512; do install -d ~/.local/share/icons/hicolor/$size/apps; done
+install -m644 src-tauri/icons/32x32.png ~/.local/share/icons/hicolor/32x32/apps/linote-3d.png
+install -m644 src-tauri/icons/128x128.png ~/.local/share/icons/hicolor/128x128/apps/linote-3d.png
+install -m644 src-tauri/icons/128x128@2x.png ~/.local/share/icons/hicolor/256x256/apps/linote-3d.png
+install -m644 src-tauri/icons/icon.png ~/.local/share/icons/hicolor/512x512/apps/linote-3d.png
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=LiNote' \
+  'Exec=/home/test3ubjectx/Documents/LiNote/target/release/linote' \
+  'Icon=linote-3d' 'Terminal=false' 'Categories=Utility;TextEditor;' \
+  > ~/.local/share/applications/dev.linote.app.desktop
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
+kbuildsycoca6 --noincremental
+```
+
+The desktop file name must stay `dev.linote.app.desktop` to match the GTK app id, but
+`Icon=` can name any installed icon. KDE caches icon pixmaps in memory: replacing the
+PNG behind an existing icon name can keep showing the old artwork until the panel
+restarts, so name a new icon (`linote-3d` here) instead of overwriting an existing name. Every
+artwork change therefore installs under a fresh icon name.
 
 Record the result of each step; do not mark a step passed without performing it.

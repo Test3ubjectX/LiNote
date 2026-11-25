@@ -6,7 +6,7 @@ LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by
 
 ## Product scope
 
-- One application window with a top tab strip and no sidebar. One tab is one note; new tabs are empty and start in rich-text mode.
+- One application window with a top tab strip and no sidebar, and no OS title bar: the tab strip holds the app mark and the window controls, so the note uses the full height. One tab is one note; new tabs are empty and start in plain-text mode.
 - Temporary notes persist locally and all open tabs return after restart. Closing a temporary note deletes it after a short Undo window; closing a saved note tab leaves its file on disk.
 - Switch between rich-text and plain-text editing without destructively converting the internal note. With no plain-mode edits, switching back restores original formatting. Plain-text and Markdown files cannot encode every rich-text feature; see [DECISIONS.md](DECISIONS.md) for import/export semantics and the limits of reconciling arbitrary edits.
 - Open, import, save, and export `.txt` and `.md` files. LiNote deliberately has **no proprietary document format**: the rich canonical document lives only in SQLite, and external files are standard text formats.
@@ -14,7 +14,7 @@ LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by
 - Offline spell checking through installed Hunspell dictionaries, with suggestions, ignore, and a personal dictionary.
 - Document-only printing and PDF export using the WebView print layout.
 - Manual local backup and staged restore of the complete internal workspace.
-- Compact formatting toolbar, status bar, light/dark/system themes, custom accent, and adjustable editor font family and size.
+- Compact formatting toolbar (font family, size, paragraph style, inline marks, colour and highlight with one-click clearing), status bar, and light/dark/system themes with a muted orange accent by default (changeable).
 - Fedora and Debian first, with AppImage, RPM, and DEB packages. GitHub Releases and a verified installation script are planned. Update checks notify only; they never automatically install updates.
 
 ## Technology stack
@@ -47,12 +47,12 @@ The production editor uses raw ProseMirror rather than Tiptap so the validated c
 ## What works in this build
 
 - Rich-text editing with paragraphs, headings 1–3, flat bullet/ordered lists, bold, italic, underline, strikethrough, links, text colour, highlight, font family, font size, and alignment.
-- A real plain-text mode. Switching back reconciles edits into the canonical document and preserves formatting/alignment where the mapping is unambiguous; no-edit switches are exact no-ops.
+- Plain text is the default for new tabs and TXT files. Switching to rich reconciles edits into the canonical document and preserves formatting/alignment where the mapping is unambiguous; no-edit switches are exact no-ops.
 - Selection-aware toolbar, Ctrl+B/I/U/Z/Y/A/K, Ctrl+Shift+7/8 lists, undo/redo, validated link dialog, and zoom (50–200%).
 - Accurate block line/column (Unicode code points), word and character counts, mode, UTF-8, and save status.
 - SQLite-backed notes: new empty notes, automatic 500 ms debounced saves, canonical rich content, rename, independent tabs, drag reorder (plus Ctrl+Shift+PageUp/Down), close/middle-click/context close, and last-closed-first Undo.
 - Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll. A 5-second close-retention window keeps closed temporary notes recoverable; expired ones are removed.
-- Appearance settings persist in SQLite, including light/dark/system mode, accent colour, and editor font family and size; Phase 1 local-storage values migrate once. Ctrl+= / Ctrl+- / Ctrl+0 change zoom for the active tab. Zoom is per session and resets to 100% after a restart.
+- Appearance settings persist in SQLite (light/dark/system mode and accent colour); Phase 1 local-storage values migrate once. Ctrl+= / Ctrl+- / Ctrl+0 change zoom for the active tab. Zoom is per session and resets to 100% after a restart.
 - Single-instance launch focuses the existing window.
 - Native Open, Import, Save, and Save As for `.txt` and `.md`; file associations, conflict detection, and formatting-loss disclosure.
 - Find/replace with highlighting and match counts in both editor modes; offline spell checking with local dictionaries; document-only printing and PDF export; portable local backup and confirmed restore.
@@ -75,7 +75,7 @@ Spell checking is offline and local. LiNote discovers Hunspell dictionaries inst
 - Fedora: `sudo dnf install hunspell-en`
 - Debian/Ubuntu: `sudo apt install hunspell-en-us`
 
-Dictionaries are not bundled. If none are installed, the menu explains what to install and the rest of the application continues to work. Settings: **Tools → Spell check settings…** for enable/disable and language; **Tools** also toggles it quickly.
+Dictionaries are not bundled. If none are installed, the dialog explains what to install and the rest of the application continues to work. Settings: **Edit → Spell check settings…** for enable/disable and language; **Edit** also toggles it quickly.
 
 Misspellings are underlined in both modes. Right-click an underlined word for suggestions, **Ignore**, or **Add to dictionary**. Ignored words last for the session; personal words are stored in SQLite settings (`spell.personal`). Linked text, URLs, emails, numbers, and all-uppercase acronyms are excluded from checking. Spell decorations never change the document or undo history.
 

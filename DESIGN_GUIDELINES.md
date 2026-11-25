@@ -14,7 +14,7 @@ Phases 1–2 implement the design system, application shell, and production rich
   4. editor workspace occupying all remaining height;
   5. status bar anchored at the bottom.
 - The window uses `height: 100dvh` with a non-scrolling shell; only the editor scrolls.
-- The editor writing column is centered and capped at `840px`; the editor background spans the full width.
+- The note fills the editor region edge to edge: no centred column and no cap. A small inset (12 px top, 16 px sides) keeps text off the window frame and scrollbar; the editor background spans the full width.
 - At narrow widths the tab strip and formatting toolbar scroll horizontally inside their own rows. The page itself never scrolls sideways, and the status bar keeps the active save state visible.
 - Tab labels truncate with an ellipsis; the active tab always shows its close control and accent indicator.
 
@@ -37,7 +37,7 @@ All visual values live in `src/ui/styles/tokens.css` and are consumed through CS
 | `--text-muted` | Hints, preview labels, disabled foreground |
 | `--border` | Standard separators and control borders |
 | `--border-strong` | Stronger dividers and disabled boundaries |
-| `--accent` | Active tab line, focus ring, selected controls |
+| `--accent` | Active tab chip, focus ring, selected controls. Defaults to muted orange: `#b85c2b` on light, `#efa97e` on dark; the app mark uses the mid tone `#d0854f` |
 | `--accent-hover` | Accent hover where a filled accent control is used |
 | `--accent-contrast` | Readable foreground on accent fills (computed) |
 | `--accent-subtle` | Selected/pressed tint derived from accent |
@@ -54,7 +54,18 @@ Accent colours are limited to active state, focus, selection, and small indicato
 
 ### Corners
 
-`--radius-sm` 4px for controls and menu items · `--radius-md` 8px for panels and popovers · `--radius-lg` 12px for larger cards in the developer prototype · `--radius-pill` for status/tab dots and accent swatches.
+The interface is deliberately round: chips, icon targets, the mode switch and the save
+pill are full pills, fields and menu rows are softly rounded, and panels are larger still.
+
+`--radius-sm` 8px for fields, small buttons and menu rows · `--radius-md` 10px for
+popovers and inline cards · `--radius-lg` 14px for menus, dialogs and the find bar ·
+`--radius-pill` for tabs, icon targets, segmented controls, swatches and status pills.
+
+A new element takes the radius of its role, never a one-off value. Anything interactive
+that floats over the note (menus, the find bar, the colour palette) uses `--radius-lg`.
+Roundness is not extended to the window edge: an undecorated Wayland window with
+CSS-rounded corners shows black wedges, so the silhouette stays square and the
+roundness lives inside.
 
 ### Typography
 
@@ -73,19 +84,19 @@ Body UI text is 13px. Menus and toolbar labels are 12px. Status bar text is 11px
 
 ### Other tokens
 
-- Control heights: `--control-sm` 24px, `--control-md` 28px, `--control-lg` 32px.
-- Rows: `--tab-height` 38px, `--menubar-height` 34px, `--toolbar-height` 40px, `--statusbar-height` 26px.
+- Control heights: `--control-sm` 26px, `--control-md` 30px, `--control-lg` 34px.
+- Rows: `--tab-height` 40px, `--menubar-height` 32px, `--toolbar-height` 42px, `--statusbar-height` 26px.
 - Motion: `--duration-fast` 120ms, `--duration-normal` 180ms, `--ease-standard`.
 - Focus: `--focus-width` 2px, `--focus-offset` 2px.
 - Layering: `--z-menu` 20, `--z-popover` 30, `--z-tooltip` 40.
 
 ## Component styling
 
-- **Tabs:** 33px tall inside a 38px strip, 96–220px wide, rounded top corners, white editor surface for the active tab, 2px accent line on the active tab, orange dot for unsaved changes. Close icons are always present but restrained until hover/focus.
-- **Menu bar:** 34px, text triggers, 26px hover pills, dropdowns with 8px radius, 244px minimum width, 30px rows, right-aligned shortcut labels, and dividers that group related commands. Disabled commands keep readable labels and are not colour-only signals.
-- **Formatting toolbar:** 40px, grouped icon buttons of 24px, vertical separators, compact native selects, colour swatches, and a `Preview` marker. It scrolls horizontally rather than growing taller.
-- **Editor:** no inner card border or focus rectangle around the page. A single centred writing column (max 840px), generous top/side padding, 15px body text with relaxed leading, and a subtle “Start typing…” placeholder on the empty first paragraph. Headings scale relative to the body; lists use standard markers. The editor background is the largest visual area.
-- **Mode switch:** a compact Rich/Plain segmented control pinned to the right edge of the formatting toolbar. It remains visible while the toolbar scrolls and never triggers formatting itself. Plain mode uses the same writing column and default font with no formatting decorations.
+- **Tabs:** 28px pill chips inside a 40px strip, 96–220px wide, vertically centred. The active chip uses the accent tint with accent text and a faint accent border; inactive chips are transparent with a hover tint, and no tab carries a top accent line. Close icons appear at 45% opacity, full on hover/active/focus. The app mark (the notepad glyph) sits at the start of the strip, immediately before the first tab, replacing the window icon the title bar used to show; it uses the same bevel as the packaged icon and must stay readable at 16 px.
+- **Menu bar:** 32px, transparent, text triggers as 26px hover pills with 18px between menus. Dropdowns use the 14px panel radius, a 244px minimum width, 32px rows with 10px rounding, right-aligned shortcut labels, and hairline dividers that group related commands. A panel opens under the left edge of its trigger and stays inside the viewport; it never shifts left past the trigger to avoid an edge. Disabled commands keep readable labels and are not colour-only signals.
+- **Formatting toolbar:** 42px, transparent, grouped 26px circular icon targets with no divider rules — 2px inside a group and 18px between groups is what separates them. Compact borderless selects show a faint hover fill, colour swatches are circles, and the mode switch is a capsule. It scrolls horizontally rather than growing taller.
+- **Editor:** no inner card border or focus rectangle around the page. The writing surface fills the available width with a 16/24px inset, body text at the user's size with 1.7 leading, and a subtle “Start typing…” placeholder on the empty first paragraph. Headings scale relative to the body; lists use standard markers. The editor background is the largest visual area and is separated from chrome by tone, not by a drawn border.
+- **Mode switch:** a Rich/Plain capsule (2px inset, active segment accent-tinted) pinned to the right edge of the formatting toolbar. It remains visible while the toolbar scrolls and never triggers formatting itself. Plain mode uses the same writing column and default font with no formatting decorations.
 - **Link dialog:** a small modal with a labelled URL field, validation message, and Apply/Cancel/Remove actions. Only http, https, and mailto links are accepted; unsafe schemes show an inline error.
 - **Selection:** accent-tinted selection at 28% opacity, readable in both themes. Inline highlights compute a contrasting foreground so pale highlights do not inherit light dark-theme text.
 - **Status bar:** 26px, 11px secondary text, subtle top border, thin dividers, and a coloured status dot plus text for save state.
@@ -139,7 +150,11 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 
 - Rich/plain editing, selection-aware toolbar, history, statistics, links, zoom, persistent notes, tab lifecycle, retention Undo, session recovery, settings migration, and single-instance behavior are implemented.
 - External `.txt`/`.md` Open, Import, Save, and Save As use native dialogs and the existing menu/dialog tokens. Loss and conflict confirmations state what changes and keep the destructive action secondary to Cancel. File-associated tabs show the filename and an unsaved-external indicator; temporary notes remain distinguishable.
-- The appearance panel groups theme, editor text (font family and 12–28 px size) and accent colour. Editor text controls use the panel's standard label/legend tokens and a native range input tinted with the accent token, so they stay readable in both themes.
+- The appearance panel groups theme and accent colour only; font family and size belong to the formatting toolbar, where they apply to the selected text.
+- The window is undecorated. The tab strip is the title bar: its empty area drags the window, a double click toggles maximise, and minimise/maximise-restore/close sit at its right end in the same height and hover language as the tab row (close hovers in the danger token). The two chrome rows carry the `deep` Tauri drag attribute; buttons and tabs opt out of dragging automatically.
+- Resize strips are 4 px along the edges and 10 px at the corners, with matching cursors, and disappear while maximised.
+- Chrome uses one surface. A single `--border-subtle` hairline under the tab strip is the only structural line between chrome and the note; the menu bar, toolbar and status bar have no fills, borders or separators and rely on spacing and tone instead. Floating tools (find bar, menus, palette) carry their own `--border` plus the popover shadow. Structural and control borders keep `--border`.
+- The three toolbar selects share one normalised height and padding with a drawn chevron (`appearance: none`), because native select widgets cannot be aligned consistently across platforms. Colour controls open a palette panel that lists a crossed-out “no colour” swatch beside the presets, so clearing is one of the colours rather than a separate × glyph.
 - Find/replace uses a compact inline bar below the toolbar, not a floating window. Counts and no-result feedback are live and visible; match highlights use the accent-subtle tokens, and the active match is stronger. Escape closes the bar without changing content.
 - Spell suggestions use the existing context-menu pattern; underlines use the danger token and are decorations only. Spell settings use the standard modal with an enable checkbox, language select, and installation guidance when unavailable.
 - Print/PDF output is deliberately light and document-only: A4, readable serif body text, dark text on white, no chrome/decorations, and no screen-theme colours. Backup/restore dialogs use the standard destructive-confirmation pattern, with Cancel focused and a clear statement that the workspace is replaced.

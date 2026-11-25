@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — interface refinements requested before Phase 7
+
+- **Visual refresh (D-051):** the interface is rounder and quieter. Tabs are pill chips tinted with the accent when active, icon targets and the mode switch are circular or capsule-shaped, and the whole radius scale moved up (8/10/14 px). Menus, dialogs, the find bar and the colour palette share the larger panel radius.
+- The menu bar, toolbar and status bar lost their fills and divider lines: one hairline under the tab strip now separates chrome from the note, and spacing does the rest. Toolbar groups are separated by 18 px instead of drawn rules, the toolbar is 42 px tall, and the status line ends in a small save pill.
+- **Fixed:** the Help menu opened anchored to the right edge of its trigger, pushing the panel off the left side of the window at narrow widths. Every menu now opens under its trigger's left edge and stays inside the viewport, with a regression test for the geometry.
+- The Appearance popover lays the accent chips out on one row (including the custom picker), uses a segmented theme capsule, and no longer wraps the last two swatches onto a second line.
+- The find bar is a floating rounded card instead of another full-width band; its search field and the colour swatches are pills/circles like the rest of the chrome.
+
+- New tabs and opened or imported TXT files now open in **plain-text mode**; Markdown still opens rich because the file carries structure. Existing notes keep their stored mode.
+- The toolbar's font family, size and paragraph-style selects now share one normalised height and padding with a drawn chevron, so they align instead of shifting with native widget metrics.
+- Text colour and highlight now open a palette of presets with a crossed-out **no colour** swatch and a custom colour field. Clearing is a choice in the same list, replacing the separate × beside the swatch whose meaning was unclear.
+- Chrome dividers (tab strip, menu bar, toolbar, find bar, status bar, mode-switch edge) use a new hairline token, so the regions read as separated without drawn boxes.
+- The note now fills the editor region: the 840 px centred column and its large side padding are gone, leaving a 12/16 px inset against the window edge.
+- The OS title bar is removed. The tab strip now carries minimise, maximise/restore and close, drags the window from its empty area, and toggles maximise on double click; thin edge strips keep the window resizable. The tab strip and menu bar carry the drag region.
+- **Muted orange is the default accent** (`#b85c2b` light, `#efa97e` dark). Existing saved choices are untouched; the Appearance panel gains an Orange swatch alongside Blue, Violet, Teal, Amber and Rose.
+- The app icon is now the bare Lucide **notepad-text** glyph in the muted orange on transparency — no coloured tile. It replaces the filled page tile in `src-tauri/icons` (source vector and licence recorded in `src-tauri/icons/README.md`). The taskbar mapping still comes from a user-level `dev.linote.app.desktop` entry for the development checkout (see NATIVE_VERIFICATION).
+- The icon is now **bevelled into a solid 3D object**: a dark lower-right extrusion, a light top-left rim and a shaded face sit in three stacked SVG layers, with one soft drop shadow. Depth comes from the shapes rather than the filter, so the glyph still reads where SVG filters are unavailable. The treatment is tuned for 16 px and 32 px, where it must stay crisp.
+- The same glyph now marks the window before the first tab, where the removed title bar used to show the icon. `AppMark` draws it inline with the same bevel layers (the CSP keeps `img-src 'none'`), and a test keeps its shapes, offsets and gradient aligned with `src-tauri/icons/notepad-text.svg`.
+- The **Tools** and **Format** menus are gone from the menu bar; it now holds File, Edit, View and Help. Format was entirely disabled placeholders, and Tools held spell checking only. Spell checking moved to **Edit → Enable/Disable spell checking** and **Edit → Spell check settings…**, so no action was lost.
+- The about/what's-new docs and the native verification checklist now point spell-checking steps at Edit instead of Tools.
+- The new-tab `+` now follows the last tab inside the strip instead of sitting at the right edge of the window.
+- The appearance panel is theme and accent only. Font family and size stay in the formatting toolbar, where they apply to the selection, so each visual property has one control.
+
 ## Unreleased — Phase 6: stabilisation, security audit and Linux compatibility
 
 ### Security
