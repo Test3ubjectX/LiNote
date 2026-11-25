@@ -10,7 +10,7 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Implemented controls (Phases 0–5)
+## Implemented controls (Phases 0–6)
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
@@ -28,6 +28,8 @@ The project implements a narrow subset of these controls and must not be treated
 - The external conflict check combines size, modification time, and an FNV-1a content hash. A changed or deleted file can never be overwritten silently: the UI requires Reload/Overwrite/Cancel or Save As. Successful metadata recording happens only after a successful write.
 - Markdown import uses `markdown-it` with `html: false`, no linkify, a 50-level nesting bound, and a 100,000-block limit. Dangerous `javascript:`, `data:`, `vbscript:`, and `file:` destinations reject the import; other relative/unsupported links are rejected by the schema link validator.
 - File dialogs, file reads, and file writes run off the UI thread. The frontend receives only validated text and metadata, never a file descriptor.
+- The production CSP allows only same-origin scripts, `ipc:`/same-origin connections and inline styles; it denies object/embed, frames, form submissions and base-uri changes. Dev-only origins are confined to `devCsp` (D-045).
+- Backend errors are mapped to non-technical user-facing text (`StoreError::user_message`), and the frontend preserves string rejections instead of discarding them; a failed workspace load is shown as an alert, never as an empty workspace (D-046).
 - Spell checking is offline. The Rust service reads Hunspell `.aff`/`.dic` files only from fixed system directories, validates language identifiers, and accepts bounded batches (10,000 words, 200 bytes each). Only candidate words cross IPC; document text is never sent over the network or logged. Search/spell highlights are decorations and never modify content or history.
 - Printing renders a print-only DOM through the existing escaping renderer; no raw imported HTML is injected. PDF targets come from a native dialog, are absolute `.pdf` paths without `..`, reject symlinks/read-only targets, and are written to a temporary file before rename. Export does not alter the document or its TXT/Markdown association.
 - Backups are ZIP archives with exactly `manifest.json` and `linote.db`. Backup/PDF paths are only accepted after selection in the corresponding native dialog this session. Restore never extracts to entry-derived paths; it stages into a private temp directory, rejects directories, symlinks, duplicates, unknown entries, oversized entries/archives, invalid manifests, bad checksums, unsupported format versions, and newer database schemas. SQLite integrity is checked before and after replacement. A `0600` pre-restore safety copy and a `restore.pending` marker support rollback and interrupted-restore recovery. Backups are not encrypted (out of scope).
@@ -57,6 +59,10 @@ The project implements a narrow subset of these controls and must not be treated
 ## Data handling
 
 Notes are local and unencrypted by product decision. Store them in the platform-appropriate user data directory with restrictive permissions where available. Minimize telemetry (initial release should have none unless separately decided), network calls, and retained metadata. Provide a clear way to back up/export notes and document that closing temporary tabs deletes their internal notes after Undo expires.
+
+## Phase 6 audit
+
+The full audit — configuration, IPC validation, filesystem, imported content, database, privacy, dependency advisories and accepted residual risks — is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). `cargo audit` and `npm audit` are clean of known vulnerabilities; the remaining Rust entries are unmaintained/unsound advisories in Tauri's GTK/D-Bus stack with no reachable path in LiNote's usage.
 
 ## Verification plan
 

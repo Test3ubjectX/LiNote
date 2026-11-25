@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extractSpellWords } from '../../editor/search';
+import { describeError } from '../../lib/backend';
 import { getSpellService } from '../../lib/spell';
 import type { SpellLanguages, SpellService, SpellStatus } from '../../lib/spell';
 
@@ -57,8 +58,7 @@ export function useSpellcheck({
             available: false,
             languages: [],
             selected: null,
-            guidance:
-              error instanceof Error ? error.message : 'Spell-check dictionaries are unavailable.',
+            guidance: describeError(error, 'Spell-check dictionaries are unavailable.'),
           });
         }
       });
@@ -91,8 +91,7 @@ export function useSpellcheck({
         setStatus({
           available: false,
           language: selectedLanguage,
-          guidance:
-            error instanceof Error ? error.message : 'The spell-check dictionary could not load.',
+          guidance: describeError(error, 'The spell-check dictionary could not load.'),
         });
         setCheckedLanguage(null);
       });
@@ -154,7 +153,7 @@ export function useSpellcheck({
           setStatus({
             available: false,
             language: selectedLanguage,
-            guidance: error instanceof Error ? error.message : 'Spell checking could not complete.',
+            guidance: describeError(error, 'Spell checking could not complete.'),
           });
         }
       })();

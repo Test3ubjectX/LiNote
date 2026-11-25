@@ -73,6 +73,29 @@ export function EditorWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab?.id, session?.mode]);
 
+  // Load failures must be visible even when no tab can be shown; otherwise a
+  // damaged database looks exactly like an empty workspace.
+  const banner = (
+    <>
+      {error && (
+        <div className="editor-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="editor-error-dismiss" onClick={onDismissError}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {notice && !error && (
+        <div className="editor-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="editor-error-dismiss" onClick={onDismissNotice}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <main
       id="editor-panel"
@@ -99,22 +122,7 @@ export function EditorWorkspace({
             data-mode={session.mode}
             style={{ ['--editor-zoom' as string]: String(session.zoom / 100) }}
           >
-            {error && (
-              <div className="editor-error" role="alert">
-                <span>{error}</span>
-                <button type="button" className="editor-error-dismiss" onClick={onDismissError}>
-                  Dismiss
-                </button>
-              </div>
-            )}
-            {notice && !error && (
-              <div className="editor-notice" role="status">
-                <span>{notice}</span>
-                <button type="button" className="editor-error-dismiss" onClick={onDismissNotice}>
-                  Dismiss
-                </button>
-              </div>
-            )}
+            {banner}
             <div className="editor-pane" hidden={session.mode !== 'rich'}>
               <RichTextEditor
                 state={session.state}
@@ -145,15 +153,18 @@ export function EditorWorkspace({
             )}
           </div>
         ) : (
-          <div className="editor-no-notes">
-            <FileText size={26} aria-hidden="true" />
-            <p className="editor-placeholder-title">No notes open</p>
-            <p className="editor-placeholder-hint">
-              Use + or File → New tab to start a note. Notes are saved automatically.
-            </p>
-            <button type="button" className="button-secondary" onClick={onNewTab}>
-              New tab
-            </button>
+          <div className="editor-empty-region">
+            {banner}
+            <div className="editor-no-notes">
+              <FileText size={26} aria-hidden="true" />
+              <p className="editor-placeholder-title">No notes open</p>
+              <p className="editor-placeholder-hint">
+                Use + or File → New tab to start a note. Notes are saved automatically.
+              </p>
+              <button type="button" className="button-secondary" onClick={onNewTab}>
+                New tab
+              </button>
+            </div>
           </div>
         )}
       </div>

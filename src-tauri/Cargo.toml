@@ -22,7 +22,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 spellbook = "0.4"
 sha2 = "0.10"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -31,3 +31,4 @@ webkit2gtk = "2.0"
 glib = "0.18"
 
 [dev-dependencies]
+proptest = "1"

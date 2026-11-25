@@ -324,7 +324,12 @@ pub fn validate_backup(path: &Path, staging_root: &Path) -> Result<ValidatedBack
                 ));
             }
         }
-        let name = entry.name().to_string();
+        // zip 9 returns the name as a Result because a malformed entry may not be
+        // valid Unicode; reject it rather than guessing.
+        let name = entry
+            .name()
+            .map_err(|_| BackupError::invalid("A backup entry has an invalid name."))?
+            .to_string();
         if name != MANIFEST_NAME && name != DATABASE_NAME {
             return Err(BackupError::invalid(
                 "The backup archive contains an unexpected entry.",
@@ -566,6 +571,7 @@ pub fn clear_marker(database_path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn store_with_data(path: &Path) -> Store {
         let mut store = Store::open(path).expect("store");
@@ -722,6 +728,202 @@ mod tests {
             workspace.tabs[1].note.mode,
             linote_store::EditingMode::Plain
         );
+    }
+
+    fn healthy_store(path: &Path, title: &str) {
+        let mut store = Store::open(path).expect("store");
+        store
+            .create_note_tab(
+                title,
+                r#"{"format":"linote-document","formatVersion":1,"schemaVersion":2,"document":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"kept"}]}]}}"#,
+                "rich",
+            )
+            .expect("note");
+    }
+
+    fn titles(path: &Path) -> Vec<String> {
+        Store::open(path)
+            .expect("open")
+            .load_workspace()
+            .expect("workspace")
+            .tabs
+            .into_iter()
+            .map(|tab| tab.note.title)
+            .collect()
+    }
+
+    #[test]
+    fn interrupted_restore_restores_the_safety_copy_when_the_live_database_is_missing() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let database = directory.path().join("linote.db");
+        let safety = directory.path().join("linote.db.pre-restore");
+        healthy_store(&safety, "Pre-restore");
+        write_marker(&database).expect("marker");
+
+        recover_interrupted_restore(&database);
+
+        assert!(database.exists());
+        assert_eq!(titles(&database), vec!["Pre-restore".to_string()]);
+        assert!(!directory.path().join("restore.pending").exists());
+    }
+
+    #[test]
+    fn interrupted_restore_replaces_a_corrupt_live_database() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let database = directory.path().join("linote.db");
+        let safety = directory.path().join("linote.db.pre-restore");
+        healthy_store(&safety, "Pre-restore");
+        fs::write(&database, b"corrupt database bytes").expect("corrupt");
+        write_marker(&database).expect("marker");
+
+        recover_interrupted_restore(&database);
+
+        assert_eq!(titles(&database), vec!["Pre-restore".to_string()]);
+        assert!(!directory.path().join("restore.pending").exists());
+    }
+
+    #[test]
+    fn interrupted_restore_keeps_a_healthy_live_database_and_clears_the_marker() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let database = directory.path().join("linote.db");
+        let safety = directory.path().join("linote.db.pre-restore");
+        healthy_store(&database, "Current");
+        healthy_store(&safety, "Pre-restore");
+        write_marker(&database).expect("marker");
+
+        recover_interrupted_restore(&database);
+
+        assert_eq!(titles(&database), vec!["Current".to_string()]);
+        assert!(!directory.path().join("restore.pending").exists());
+    }
+
+    #[test]
+    fn recovery_without_a_marker_does_nothing() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let database = directory.path().join("linote.db");
+        healthy_store(&database, "Current");
+
+        recover_interrupted_restore(&database);
+
+        assert_eq!(titles(&database), vec!["Current".to_string()]);
+        assert!(!directory.path().join("restore.pending").exists());
+    }
+
+    #[test]
+    #[ignore = "performance baseline; run with --ignored --nocapture"]
+    fn backup_performance_baseline() {
+        use std::time::Instant;
+
+        fn document(words: usize) -> String {
+            let vocabulary = [
+                "notepad",
+                "document",
+                "editor",
+                "paragraph",
+                "writing",
+                "local",
+            ];
+            let mut text = Vec::with_capacity(words);
+            for index in 0..words {
+                text.push(format!(
+                    "{}{}",
+                    vocabulary[index % vocabulary.len()],
+                    index % 97
+                ));
+            }
+            format!(
+                r#"{{"format":"linote-document","formatVersion":1,"schemaVersion":2,"document":{{"type":"doc","content":[{{"type":"paragraph","attrs":{{"align":"left"}},"content":[{{"type":"text","text":"{}"}}]}}]}}}}"#,
+                text.join(" ")
+            )
+        }
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("source.db");
+        let mut store = Store::open(&source_path).expect("store");
+        let small = document(5_000);
+        let large = document(50_000);
+        for index in 0..20 {
+            store
+                .create_note_tab(&format!("Note {index}"), &small, "rich")
+                .expect("create");
+        }
+        store
+            .create_note_tab("Large", &large, "rich")
+            .expect("create");
+
+        let target = directory.path().join("workspace.linote-backup");
+        let start = Instant::now();
+        create_backup(&store, &target, "0.1.0", directory.path()).expect("create");
+        let create_ms = start.elapsed().as_secs_f64() * 1000.0;
+
+        let start = Instant::now();
+        let validated = validate_backup(&target, directory.path()).expect("validate");
+        let validate_ms = start.elapsed().as_secs_f64() * 1000.0;
+
+        let mut restored = Store::open_in_memory().expect("target store");
+        let start = Instant::now();
+        apply_restore(
+            &mut restored,
+            &validated.database_path,
+            &directory.path().join("safety.db"),
+        )
+        .expect("restore");
+        let restore_ms = start.elapsed().as_secs_f64() * 1000.0;
+
+        let archive_bytes = fs::metadata(&target)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        println!("\nLiNote backup baseline (21 notes, 20 x 5k + 1 x 50k words)");
+        println!(
+            "{:44}{:>10.3} ms",
+            "create backup (snapshot + zip + validate)", create_ms
+        );
+        println!(
+            "{:44}{:>10.3} ms",
+            "validate backup (extract + migrate + integrity)", validate_ms
+        );
+        println!(
+            "{:44}{:>10.3} ms",
+            "apply restore (safety copy + replace + integrity)", restore_ms
+        );
+        println!("{:44}{:>10} bytes", "archive size", archive_bytes);
+    }
+
+    proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(128))]
+
+        /// Arbitrary path strings must never panic the validator, and anything it
+        /// accepts must be an absolute `.linote-backup` path without traversal.
+        #[test]
+        fn backup_path_validation_is_total_and_strict(path in ".{0,4096}") {
+            let directory = tempfile::tempdir().expect("temp dir");
+            let _ = directory;
+            match validate_backup_path(&path) {
+                Ok(accepted) => {
+                    prop_assert!(accepted.is_absolute());
+                    prop_assert!(!accepted
+                        .components()
+                        .any(|component| matches!(component, Component::ParentDir)));
+                    prop_assert_eq!(
+                        accepted.extension().and_then(|value| value.to_str()),
+                        Some(BACKUP_EXTENSION)
+                    );
+                    prop_assert!(accepted.parent().is_some_and(|parent| parent.is_dir()));
+                }
+                Err(error) => {
+                    prop_assert!(!error.code.is_empty());
+                    prop_assert!(!error.message.is_empty());
+                }
+            }
+        }
+
+        /// NUL bytes can never appear in a filesystem path.
+        #[test]
+        fn backup_paths_reject_nul_bytes(before in ".{0,60}", after in ".{0,60}") {
+            let directory = tempfile::tempdir().expect("temp dir");
+            let path = format!("{}/{before}\0{after}", directory.path().display());
+            prop_assert_eq!(validate_backup_path(&path).expect_err("nul").code, "invalid-path");
+        }
     }
 
     #[test]

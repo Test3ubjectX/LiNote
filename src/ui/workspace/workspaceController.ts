@@ -8,6 +8,7 @@ import {
   projectDocument,
   serializeDocument,
 } from '../../editor/model/document';
+import { describeError } from '../../lib/backend';
 import { createDocumentEditorState } from '../../editor/editorState';
 import {
   codecForFormat,
@@ -376,9 +377,7 @@ export class WorkspaceController {
           validIds.push(record.noteId);
         } catch (error) {
           warnings.push(
-            `Could not restore “${record.note.title}”: ${
-              error instanceof Error ? error.message : 'invalid document'
-            }`,
+            `Could not restore “${record.note.title}”: ${describeError(error, 'invalid document')}`,
           );
         }
       }
@@ -407,8 +406,7 @@ export class WorkspaceController {
       this.emit();
     } catch (error) {
       this.ready = true;
-      this.loadingError =
-        error instanceof Error ? error.message : 'The workspace could not be loaded.';
+      this.loadingError = describeError(error, 'The workspace could not be loaded.');
       this.emit();
     }
   }
@@ -519,7 +517,7 @@ export class WorkspaceController {
       this.emit();
       return true;
     } catch (error) {
-      this.setError(error instanceof Error ? error.message : 'Could not create a note.');
+      this.setError(describeError(error, 'Could not create a note.'));
       this.emit();
       return false;
     }
@@ -535,7 +533,7 @@ export class WorkspaceController {
     this.enqueue(() => this.saveTabNow(this.activeTabId, saveAs));
 
   private reportError(error: unknown, fallback: string): void {
-    this.setError(error instanceof Error ? error.message : fallback);
+    this.setError(describeError(error, fallback));
     this.emit();
   }
 
@@ -933,7 +931,7 @@ export class WorkspaceController {
     try {
       await this.repository.setActiveTab(noteId);
     } catch (error) {
-      this.setError(error instanceof Error ? error.message : 'Could not activate the tab.');
+      this.setError(describeError(error, 'Could not activate the tab.'));
       this.emit();
     }
   }
@@ -998,7 +996,7 @@ export class WorkspaceController {
       this.schedulePendingExpiries();
       this.emit();
     } catch (error) {
-      this.setError(error instanceof Error ? error.message : 'The tab could not be closed.');
+      this.setError(describeError(error, 'The tab could not be closed.'));
       this.emit();
     }
   }
@@ -1034,7 +1032,7 @@ export class WorkspaceController {
       this.emit();
       return true;
     } catch (error) {
-      this.setError(error instanceof Error ? error.message : 'The note could not be renamed.');
+      this.setError(describeError(error, 'The note could not be renamed.'));
       this.emit();
       return false;
     }
@@ -1057,7 +1055,7 @@ export class WorkspaceController {
       await this.repository.reorderTabs(orderedIds, this.activeTabId);
     } catch (error) {
       this.tabs = previous;
-      this.setError(error instanceof Error ? error.message : 'Tabs could not be reordered.');
+      this.setError(describeError(error, 'Tabs could not be reordered.'));
       this.emit();
     }
   }
@@ -1097,9 +1095,7 @@ export class WorkspaceController {
       this.setError(null);
       this.emit();
     } catch (error) {
-      this.setError(
-        error instanceof Error ? error.message : 'The closed note could not be restored.',
-      );
+      this.setError(describeError(error, 'The closed note could not be restored.'));
       this.emit();
     }
   }
@@ -1111,7 +1107,7 @@ export class WorkspaceController {
       this.schedulePendingExpiries();
       this.emit();
     } catch (error) {
-      this.setError(error instanceof Error ? error.message : 'Cleanup failed.');
+      this.setError(describeError(error, 'Cleanup failed.'));
       this.emit();
     }
   }
@@ -1251,10 +1247,7 @@ export class WorkspaceController {
           externalDirty: externalDirtyFor(session, dirty),
         };
       } catch (error) {
-        failure =
-          error instanceof Error
-            ? `Plain-text edits could not be applied: ${error.message}`
-            : 'Plain-text edits could not be applied.';
+        failure = `Plain-text edits could not be applied: ${describeError(error, 'unknown error')}`;
         return session;
       }
     });
@@ -1325,8 +1318,7 @@ export class WorkspaceController {
         (session) => ({
           ...session,
           saveStatus: 'error',
-          saveError:
-            error instanceof Error ? error.message : 'The editor position could not be saved.',
+          saveError: describeError(error, 'The editor position could not be saved.'),
         }),
         true,
       );
@@ -1367,10 +1359,10 @@ export class WorkspaceController {
           })) ?? session;
         session = updated;
       } catch (error) {
-        const message =
-          error instanceof Error
-            ? `Plain-text edits could not be saved: ${error.message}`
-            : 'Plain-text edits could not be saved.';
+        const message = `Plain-text edits could not be saved: ${describeError(
+          error,
+          'unknown error',
+        )}`;
         this.updateSession(noteId, (current) => ({
           ...current,
           saveStatus: 'error',
@@ -1465,7 +1457,7 @@ export class WorkspaceController {
       this.emit();
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The note could not be saved.';
+      const message = describeError(error, 'The note could not be saved.');
       this.updateSession(noteId, (current) => ({
         ...current,
         saveStatus: 'error',

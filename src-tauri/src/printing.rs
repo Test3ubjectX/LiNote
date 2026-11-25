@@ -242,6 +242,7 @@ pub async fn export_pdf(_window: tauri::WebviewWindow, _target: &Path) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn validates_pdf_paths_and_extensions() {
@@ -281,6 +282,34 @@ mod tests {
             .code,
             "invalid-path"
         );
+    }
+
+    proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(128))]
+
+        /// PDF targets are only ever absolute `.pdf` paths without traversal.
+        #[test]
+        fn pdf_path_validation_is_total_and_strict(path in ".{0,4096}") {
+            match validate_pdf_path(&path) {
+                Ok(accepted) => {
+                    prop_assert!(accepted.is_absolute());
+                    prop_assert!(!accepted
+                        .components()
+                        .any(|component| matches!(component, Component::ParentDir)));
+                    prop_assert_eq!(
+                        accepted
+                            .extension()
+                            .and_then(|value| value.to_str())
+                            .map(str::to_ascii_lowercase),
+                        Some("pdf".to_string())
+                    );
+                }
+                Err(error) => {
+                    prop_assert!(!error.code.is_empty());
+                    prop_assert!(!error.message.is_empty());
+                }
+            }
+        }
     }
 
     #[cfg(unix)]

@@ -5,7 +5,10 @@ mod spell;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::OnceLock;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
 
 use file_io::{FileError, FileFormat, ReadFileResult, WriteExpectation};
 use linote_store::{
@@ -38,8 +41,35 @@ struct AppInfo {
     close_retention_ms: i64,
 }
 
+/// Opt-in startup tracing. Enabled only by `LINOTE_STARTUP_TRACE`, writes two
+/// elapsed-time lines to stderr, and never includes note content or paths. Used by
+/// the documented performance script and by manual profiling.
+static STARTUP_CLOCK: OnceLock<Instant> = OnceLock::new();
+static WORKSPACE_TRACED: AtomicBool = AtomicBool::new(false);
+
+fn startup_trace_enabled() -> bool {
+    std::env::var_os("LINOTE_STARTUP_TRACE").is_some_and(|value| value != "0")
+}
+
+fn mark_process_start() {
+    let _ = STARTUP_CLOCK.set(Instant::now());
+    if startup_trace_enabled() {
+        // Wall-clock reference for the external script; the process already exists.
+        eprintln!("linote-startup process_entry_ms=0");
+    }
+}
+
+fn trace_startup(label: &str) {
+    if !startup_trace_enabled() {
+        return;
+    }
+    if let Some(start) = STARTUP_CLOCK.get() {
+        eprintln!("linote-startup {label}_ms={}", start.elapsed().as_millis());
+    }
+}
+
 fn store_error(error: StoreError) -> String {
-    error.to_string()
+    error.user_message()
 }
 
 fn lock_store(state: &AppState) -> Result<MutexGuard<'_, Store>, String> {
@@ -105,7 +135,11 @@ fn app_info(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<AppInfo
 #[tauri::command]
 fn workspace_load(state: State<'_, AppState>) -> Result<WorkspaceSnapshot, String> {
     let mut store = lock_store(&state)?;
-    store.load_workspace().map_err(store_error)
+    let workspace = store.load_workspace().map_err(store_error)?;
+    if !WORKSPACE_TRACED.swap(true, AtomicOrdering::Relaxed) {
+        trace_startup("workspace_ready");
+    }
+    Ok(workspace)
 }
 
 #[tauri::command]
@@ -739,6 +773,7 @@ fn restrict_permissions(_path: &Path, _mode: u32) -> std::io::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    mark_process_start();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -777,6 +812,7 @@ pub fn run() {
                 allowed_files: Mutex::new(allowed_files),
                 spell: spell::SpellService::new(),
             });
+            trace_startup("backend_ready");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -1,11 +1,14 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 export type AccentId = 'blue' | 'violet' | 'teal' | 'amber' | 'rose' | 'custom';
+export type EditorFontId = 'sans' | 'system' | 'serif' | 'mono';
 
 export interface AppearancePreferences {
   readonly mode: ThemeMode;
   readonly accent: AccentId;
   readonly customAccent: string;
+  readonly editorFont: EditorFontId;
+  readonly editorFontSize: number;
 }
 
 export interface AccentPreset {
@@ -31,7 +34,27 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   mode: 'light',
   accent: 'blue',
   customAccent: '#2563eb',
+  editorFont: 'sans',
+  editorFontSize: 15,
 };
+
+/** Editor font stacks. Each falls back through commonly installed Linux fonts. */
+export const EDITOR_FONT_STACKS: Readonly<Record<EditorFontId, string>> = {
+  sans: "'Noto Sans', 'Segoe UI', system-ui, sans-serif",
+  system: 'system-ui, sans-serif',
+  serif: "'Noto Serif', Georgia, 'Times New Roman', serif",
+  mono: "'Noto Sans Mono', 'DejaVu Sans Mono', monospace",
+};
+
+export const EDITOR_FONT_OPTIONS: ReadonlyArray<{ id: EditorFontId; label: string }> = [
+  { id: 'sans', label: 'Noto Sans' },
+  { id: 'system', label: 'System' },
+  { id: 'serif', label: 'Serif' },
+  { id: 'mono', label: 'Monospace' },
+];
+
+export const MIN_EDITOR_FONT_SIZE = 12;
+export const MAX_EDITOR_FONT_SIZE = 28;
 
 export const APPEARANCE_STORAGE_KEY = 'linote.appearance.v1';
 
@@ -42,6 +65,7 @@ export interface SettingsStorage {
 
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
 const ACCENT_IDS: readonly AccentId[] = ['blue', 'violet', 'teal', 'amber', 'rose', 'custom'];
+const EDITOR_FONT_IDS: readonly EditorFontId[] = ['sans', 'system', 'serif', 'mono'];
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,6 +78,17 @@ export function isThemeMode(value: unknown): value is ThemeMode {
 
 export function isAccentId(value: unknown): value is AccentId {
   return typeof value === 'string' && ACCENT_IDS.includes(value as AccentId);
+}
+
+/** Clamps a persisted font size; NaN and non-numbers fall back to the default. */
+export function clampEditorFontSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    return DEFAULT_APPEARANCE.editorFontSize;
+  return Math.min(MAX_EDITOR_FONT_SIZE, Math.max(MIN_EDITOR_FONT_SIZE, Math.round(value)));
+}
+
+export function isEditorFontId(value: unknown): value is EditorFontId {
+  return typeof value === 'string' && EDITOR_FONT_IDS.includes(value as EditorFontId);
 }
 
 export function normalizeHexColour(value: unknown): string | null {
@@ -79,6 +114,10 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     mode: isThemeMode(parsed['mode']) ? parsed['mode'] : DEFAULT_APPEARANCE.mode,
     accent: isAccentId(parsed['accent']) ? parsed['accent'] : DEFAULT_APPEARANCE.accent,
     customAccent: normalizeHexColour(parsed['customAccent']) ?? DEFAULT_APPEARANCE.customAccent,
+    editorFont: isEditorFontId(parsed['editorFont'])
+      ? parsed['editorFont']
+      : DEFAULT_APPEARANCE.editorFont,
+    editorFontSize: clampEditorFontSize(parsed['editorFontSize']),
   };
 }
 

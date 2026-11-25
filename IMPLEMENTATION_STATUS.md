@@ -1,29 +1,29 @@
 # Implementation Status
 
-**Overall:** Phase 5 productivity features complete on Fedora Linux 44 (x86_64); Phase 0–4 behaviour preserved
+**Overall:** Phase 6 (stabilisation, security audit, Linux compatibility) complete on Fedora Linux 44; Phase 0–5 behaviour preserved
 **Last updated:** 2026-11-25
-**Current phase:** Phase 5 complete — awaiting review and explicit approval to start Phase 6
-**Repository:** Local Git repository on `main`. Phase 0 `c5bda4e`, Phase 1 `32dff69`, Phase 2 `973a661`, Phase 3 `4ed84b3`, Phase 4 `d901498`; Phase 5 changes are uncommitted pending review. Git identity is configured; no remote is set. Nothing was committed, pushed, reset, cleaned, or stashed by this work.
+**Current phase:** Phase 6 complete — awaiting review and explicit approval to start Phase 7
+**Repository:** Local Git repository on `main`. Phase 0 `c5bda4e`, Phase 1 `32dff69`, Phase 2 `973a661`, Phase 3 `4ed84b3`, Phase 4 `d901498`, Phase 5 `359d8de`; Phase 6 changes are uncommitted pending review. No remote is configured. Nothing was committed, pushed, reset, cleaned, stashed, or amended by this work.
 
 ## Environment used for validation
 
 | Tool / library | Version |
 |---|---|
-| Distribution | Fedora Linux 44 (KDE Plasma), x86_64 |
+| Distribution | Fedora Linux 44 (KDE Plasma 6, Wayland), x86_64 |
 | Node.js / npm | 24.22.3 / 11.19.1 |
-| Rust / Cargo | 1.100.0 / 1.100.0 |
+| Rust / Cargo | 1.100.0 / 1.100.0 (MSRV declared 1.90) |
 | Tauri CLI / `tauri` crate | 2.12.6 / 2.12.7 |
-| Tauri dialog plugin | 2.8.4 |
-| Tauri single-instance plugin | 2.5.5 |
 | GTK 3 / WebKitGTK 4.1 | 3.24.52 / 2.54.2 |
 | SQLite / rusqlite | 3.51.2 bundled / 0.43.0 |
 | React / TypeScript / Vite | 19.3.1 / 6.0.3 / 8.3.8 |
 | ProseMirror | view 1.44.0, model 1.25.13, state 1.4.4, commands 1.7.2, keymap 1.2.3, schema-list 1.6.1 |
 | Markdown parser | `markdown-it` 14.3.3 |
-| Spell checking | `spellbook` 0.4.2 + system Hunspell dictionaries (en_US verified) |
-| Backup | `zip` 2.6.1, `sha2` 0.10.9, `tempfile` 3.27.0 |
+| Spell checking | `spellbook` 0.4.2 + system Hunspell (`hunspell-en` 0.20260225) |
+| Backup | `zip` 9.8.2, `sha2` 0.10.9, `tempfile` 3.27.0 |
 | Printing/PDF | `webkit2gtk` 2.0.2, `gtk` 0.18.2, `glib` 0.18.5 |
+| Property tests | `fast-check` 4.11.0 (TS), `proptest` 1.12.0 (Rust, dev-only) |
 | Vitest / Playwright | 5.1.1 / 1.65.1 |
+| Audit tools | `cargo-audit` 0.23.0, `npm audit` |
 
 ## Phase tracking
 
@@ -33,105 +33,171 @@
 | 1. Design system and main application interface | Complete | Commit `32dff69`. |
 | 2. Document editor and editing engine | Complete | Commit `973a661`. |
 | 3. Persistent notes, tab management, session recovery | Complete | Commit `4ed84b3`. |
-| 4. Standard file formats and document interoperability | Complete | Commit `d901498`; native dialog smoke test remains unverified. |
-| 5. Productivity features | Complete | Find/replace, spell check, print/PDF, backup/restore; see below. |
-| 6. Security, performance, compatibility | Not started | Awaits explicit approval; includes audits/fuzzing/Debian validation and remaining polish. |
-| 7. Release candidate and first release | Not started | AppImage/RPM/DEB artifacts, signatures, installer, release notes. |
+| 4. Standard file formats and document interoperability | Complete | Commit `d901498`; native dialog interaction unverified (NATIVE_VERIFICATION.md). |
+| 5. Productivity features | Complete | Commit `359d8de`. |
+| 6. Security, performance, compatibility | Complete | Audit, fixes, property tests, baselines, Fedora + Debian validation; see below. |
+| 7. Release candidate and first release | Not started | Awaits explicit approval; packaging, installers, update notification. |
 
-## Completed in Phase 5
+## Completed in Phase 6
 
-- **Find/replace:** compact inline bar, Ctrl+F/H, F3/Shift+F3, case-sensitive and whole-word toggles, current/total counts, all-match highlighting, previous/next, Replace, Replace All, live updates after edits, no-match feedback, and Escape close.
-- **Search engine:** literal Unicode-aware matching with escaped regex characters; rich matches mapped to ProseMirror positions; plain matches can cross line breaks.
-- **Rich replacement:** one undoable transaction for Replace All; inserted text inherits marks at the start of the replaced text; untouched formatting/block attributes remain. Selection navigation and history verified.
-- **Plain replacement:** native textarea editing command (with `setRangeText` fallback) preserves native undo/redo; Replace All is one undo step in the tested WebKit/Chromium flow.
-- **Search/spell decorations:** ProseMirror plugins and a transparent plain-mode mirror; decoration transactions have `docChanged = false` and do not touch canonical content or undo history.
-- **Spell checking backend:** `spellbook` parses system Hunspell `.aff`/`.dic` files from fixed directories; installed languages are listed; one dictionary is loaded at a time; bounded word batches and suggestions; no remote calls. en_US loading was verified against the system dictionary.
-- **Spell checking frontend:** 450 ms debounce, per-language cache, unique candidate words only, URL/email/digit/acronym/link filtering, suggestion context menu, Ignore, Add to dictionary, enable/disable, language selection, and installation guidance when dictionaries are absent.
-- **Spell preferences:** `spell.enabled`, `spell.language`, and `spell.personal` persist in the existing `settings` table; no schema migration was needed. Ignore is session-only.
-- **Printing:** print-only DOM portalled to `body`, light A4 layout via `@media print`, document-only content from the canonical renderer or plain draft, WebKitGTK print dialog through the Tauri WebView, all app chrome/decorations excluded.
-- **PDF export:** native `.pdf` save dialog, flush before generation, WebKitGTK `PrintOperation` with A4 page setup and output URI, temporary file plus atomic rename, non-empty output check, no association or saved-state changes.
-- **Backup:** `.linote-backup` ZIP containing `manifest.json` and `linote.db`; SQLite online backup under the store lock; format/version/timestamp/app version/schema/SHA-256/size metadata; validates the generated archive before renaming; `0600` output.
-- **Restore:** explicit confirmation, path/entry/symlink/duplicate/unknown-entry/size/checksum/version/schema validation, private staging, older-schema migration, SQLite integrity checks, `linote.db.pre-restore` safety copy, rollback on failure, interrupted-restore marker recovery, and WebView reload after success.
-- **UI/integration:** File Print/Export PDF/Backup/Restore, Edit Find/Replace/Find next/previous, Tools spell toggle/settings; Ctrl+F/H/P, F3/Shift+F3; status/notice feedback; existing theme and dialog tokens.
-- **Security:** no new Tauri capabilities; spell checking local-only; backup entry paths never used verbatim; print/PDF uses escaping renderer; all filesystem work remains in Rust.
+### Native desktop verification
 
-## Partially completed or deliberately deferred
+Detailed results and the manual procedure are in [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md).
 
-- **Native print/PDF dialog execution:** generated print/PDF content and command boundaries are tested, but actual native print dialogs and WebKit PDF output could not be automated in this environment. Manual verification remains required.
-- **Native file/backup dialogs:** the Phase 4 native dialog smoke test was never reported complete; Phase 5 backup dialog interaction also remains manually unverified.
-- **Print preview:** only the platform WebKitGTK print dialog is available; no custom preview.
-- **PDF pagination/page numbers:** pagination comes from WebKit; page numbers are not added.
-- **Spell dictionary installation:** dictionaries are system packages, not bundled. Changing installed dictionaries requires reopening LiNote; no live rescan.
-- **Backup encryption/scheduling/cloud:** explicitly out of scope.
-- **CI:** workflow exists but has not run on GitHub because no remote is configured.
-- **Deferred to Phase 6/7:** Debian/package validation, Rust dependency auditing/fuzzing/profiling, AppImage/RPM/DEB, update notifications, remaining product polish.
+- Release build launches and renders under the hardened CSP; 3-tab workspace, order and active tab restored from a seeded SQLite database.
+- Rich rendering verified visually (H1, bold, italic, link, underline, strike, bullets, wrapping, Unicode) in light and dark themes with a custom accent.
+- A deliberately invalid note was isolated: dropped with a visible per-tab warning while the other tabs loaded.
+- Plain-mode spell checking verified natively; flagged words matched `hunspell -l en_US` exactly for a 7-word sample.
+- Editor font family/size setting verified by applying `mono` at 20 px and observing the rendering.
+- `SIGKILL` during a session left `PRAGMA integrity_check = ok`; relaunch restored all three tabs.
+- Single instance verified at process level: a second launch exits 0 and the process count stays at one.
+- A real 7-page A4 PDF was produced through the same WebKit `PrintOperation` settings and the real print stylesheet; `pdftotext` confirmed Unicode, headings, lists and marks.
+- **Not executable here:** native menu clicks and file/print/PDF/backup dialogs (no `xdotool`/`ydotool`/`wtype`, no passwordless `sudo`, Wayland session). Documented as unverified with a 15-minute manual procedure.
 
-## Known issues and limitations
+### Settings
 
-- Find in rich mode operates within text blocks; plain mode supports cross-line matches. Rich replacement is single-line.
-- Plain Replace All relies on native `execCommand('insertText')`; the fallback path may not preserve native undo in environments without `execCommand`.
-- Spell checking depends on Hunspell dictionary packages; suggestions are dictionary-driven.
-- Print/PDF output may differ with WebKitGTK versions; page numbers are absent; PDF export requires the print-to-file backend.
-- Backups are unencrypted and do not include external TXT/Markdown files; they include external absolute paths as recorded, which may be invalid on another machine.
-- Restore replaces rather than merges. The safety copy is retained at `linote.db.pre-restore`.
-- A hard process kill during a non-restore external save is still bounded by the Phase 4 atomic-write design; autosave remains the internal recovery path.
-- A malformed stored document is removed from the workspace with a warning while its row is retained, as in Phase 3.
+- Appearance, spell and editor preferences reviewed end to end; every value is parsed field by field with a safe default, so one invalid field cannot block startup.
+- Added the missing **editor font family and size** settings (AGENTS.md requirement) inside the existing appearance model: clamped 12–28 px, persisted in SQLite, mirrored to local storage, applied as CSS variables, covered by unit tests. No schema migration.
+- Confirmed zoom is intentionally session state; per-tab zoom reset after restart is documented rather than changed.
+- Settings persistence and migration verified by unit tests and by restarting the real application.
 
-## Build and test status (executed 2026-11-25)
+### Security
+
+Full findings, severities and dispositions are in [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+
+- Tightened the production CSP and split dev-only origins into `devCsp`; `img-src 'none'`, and object/frame/form/base-uri denied.
+- Mapped all storage errors to user-facing text; removed raw SQLite detail from the interface.
+- Made load failures visible instead of an empty workspace.
+- Upgraded `zip` to 9.8.2, clearing six advisories (one critical).
+- Added dictionary size limits and read-only target rejection for backup/PDF.
+- Confirmed capabilities remain exactly `["core:default"]`, dialogs stay in Rust, and every path is dialog-selected or an SQLite association.
+
+### Dependencies
+
+- `npm audit --audit-level=high`: 0 vulnerabilities.
+- `cargo audit`: 0 vulnerabilities; 6 warnings remain (glib unsoundness in an unused API, and unmaintained transitive crates in Tauri's GTK/D-Bus stack), each with a recorded disposition.
+- Direct-dependency licences reviewed (MIT/Apache-2.0, `spellbook` MPL-2.0 unmodified). `cargo deny` deliberately not adopted.
+
+### Property-based and fuzz-style testing
+
+- Rust (`proptest`, 96–128 cases each): arbitrary document payloads never panic and round-trip verbatim when accepted; titles trim or reject; settings persist or reject; non-UUID identifiers are rejected; backup and PDF path validation is total and strict; NUL bytes rejected.
+- TypeScript (`fast-check`, 80–250 runs each): serialise/parse round-trips, reconciliation idempotence, search ordering/coverage/whole-word boundaries, replace-all leaves no match, spell extraction excludes URLs/emails/acronyms, text normalisation idempotence, Markdown decode either succeeds or raises `DocumentFormatError`, re-encode stability, unsafe link schemes rejected.
+
+### Performance
+
+Baselines, method and environment are in [PERFORMANCE.md](PERFORMANCE.md).
+
+- Engine: 50,000-word projection 22 ms, reconcile 48 ms, literal search 0.06–0.11 ms, spell candidates 10 ms.
+- Persistence: autosave 0.09–0.65 ms, workspace load 1.9 ms, 21-note database 1.6 MB.
+- Backup: create 9.5 ms, validate 2.1 ms, restore 17.6 ms for a 21-note workspace.
+- Startup: ~400 ms to a usable editor (backend ready ~90 ms); populated restoration adds no measurable cost.
+- No optimisation was applied: measurements show no user-visible bottleneck. Work was bounded instead (spell chunking, streaming hashes, size limits).
+
+### Reliability and recovery
+
+- New tests for interrupted restore: missing live database, corrupt live database, healthy live database, and no-marker cases.
+- `SIGKILL` recovery verified on the release binary.
+- WAL durability, revision conflicts, close retention and malformed-document isolation remain covered by earlier tests.
+
+### Linux compatibility
+
+Recorded in [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md).
+
+- **Fedora 44:** full build, test and runtime verification on the real desktop.
+- **Debian 13 (trixie)** in a rootless podman container: `npm ci`, `npm run build`, `cargo test --workspace --locked` (53 tests at that point) and `cargo build --release` all pass; `ldd` shows 0 missing libraries; WebKitGTK 2.54.3 and `hunspell-en-us` available. Vitest cannot run on Debian's Node 20.19 — a toolchain requirement, not a defect.
+- Documented hard requirements discovered: Rust ≥1.90 (Debian's 1.85.1 is too old), Node ≥22.19 for the test runner.
+
+### Defects fixed
+
+1. Silent workspace-load failure → visible alert.
+2. Discarded IPC error strings → consistent `describeError` handling.
+3. Raw SQLite error text in the UI → mapped messages.
+4. Escape not always closing the find bar → document-level handler.
+5. Six `zip` advisories → upgrade.
+6. Production CSP carried dev origins and weak directives → tightened.
+7. Stale Rust MSRV and Node engine floor → corrected.
+
+## Verified versus unverified
+
+| Area | Verified | Not verified |
+|---|---|---|
+| Startup, theming, rendering, restoration | Real desktop build | — |
+| Spell checking | Real dictionary, native underlines, CLI cross-check | Context-menu clicks |
+| Crash recovery | `SIGKILL`, integrity check, relaunch | Power loss / filesystem failure |
+| Single instance | Process count and exit code | Visual focus raise |
+| PDF | Platform print pipeline + real print CSS | Menu/dialog path in the app |
+| Backup/restore | Real archives in integration tests, rollback, interrupted recovery | Native dialogs |
+| File Open/Save/Import/Save As | Rust boundary tests | Native dialogs (since Phase 4) |
+| Debian | Build, tests, linkage | Runtime, printing, dictionaries in a live session |
+
+## Known issues and accepted limitations
+
+- Native file, print, PDF and backup dialogs require manual verification; see NATIVE_VERIFICATION.md.
+- PDF hyperlinks are text, not clickable annotations; no page numbers are added.
+- Per-tab zoom resets to 100% after restart (documented, not changed).
+- Backups are unencrypted, exclude external TXT/Markdown files, and replace rather than merge on restore.
+- Final-component symlinks are rejected; parent-directory symlinks are not canonicalised (D-045).
+- Non-UTF-8 Linux file names are unsupported through the UTF-8 path/IPC boundary.
+- Markdown import flattens tables, images and nested structures into readable text.
+- Spell dictionaries are system packages; installing a new one requires reopening LiNote.
+- Plain Replace All relies on `execCommand('insertText')`; the `setRangeText` fallback may not preserve native undo in environments without it.
+- The Phase 0 prototype route and its five validation commands ship in the release bundle (isolated table, no filesystem/network; accepted).
+- Glib 0.18.5 unsoundness and unmaintained transitive crates from Tauri's GTK/D-Bus stack (no reachable path in LiNote's usage).
+- CI has not run because no remote is configured.
+- ARM64 is unverified.
+
+## Build and test status (executed in Phase 6)
 
 | Check | Command | Result |
 |---|---|---|
 | TypeScript | `npm run typecheck` | Pass |
 | ESLint | `npm run lint` | Pass |
 | Prettier | `npm run format:check` | Pass |
-| Frontend tests | `npx vitest run` | Pass, 33 files / 251 tests |
-| Playwright | `npm run test:e2e` | Pass, 21 tests (Chromium preview) |
+| Frontend tests | `npx vitest run` | Pass, 36 files / 270 tests (1 opt-in perf file skipped) |
+| Playwright | `npm run test:e2e` | Pass, 21 tests (stable over 3 consecutive full runs) |
 | Rust formatting | `cargo fmt --all --check` | Pass |
 | Clippy | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Pass |
-| Cargo tests | `cargo test --workspace --locked` | Pass, 53 tests (31 store + 22 Tauri module tests) |
-| Frontend production build | `npm run build` | Pass; main JS 460.88 kB (142.47 kB gzip), Markdown chunk 108.19 kB (48.23 kB gzip), CSS 25.27 kB (5.22 kB gzip); below the 500 kB warning threshold |
+| Cargo tests | `cargo test --workspace --locked` | Pass, 66 tests (29 app modules + 32 store + 5 store property tests); 2 ignored perf tests |
+| Frontend production build | `npm run build` | Pass; main JS 462.29 kB (142.94 kB gzip), Markdown 108.19 kB (48.23 kB gzip), CSS 26.07 kB (5.31 kB gzip) |
 | Tauri release build | `npm run tauri:build -- --no-bundle` | Pass; `target/release/linote` |
-| Native launch | `timeout 6s ./target/release/linote` | Starts without panic/error; existing schema-v3 workspace opened |
-| Dependency audit | `npm audit --audit-level=high` | 0 vulnerabilities |
-| Native dictionaries | installed `en_US` Hunspell load/check/suggest | Pass |
-| Native print/PDF/backup dialogs | manual desktop interaction | Not automated in this environment |
+| npm audit | `npm audit --audit-level=high` | 0 vulnerabilities |
+| Rust audit | `cargo audit` | 0 vulnerabilities, 6 warnings (dispositions in SECURITY_AUDIT.md) |
+| Engine benchmark | `LINOTE_PERF=1 npx vitest run src/editor/perf.test.ts` | Ran; results in PERFORMANCE.md |
+| Persistence benchmark | `cargo test -p linote-store --release --test perf -- --ignored --nocapture` | Ran; results in PERFORMANCE.md |
+| Backup benchmark | `cargo test -p linote --release --lib backup::tests::backup_performance -- --ignored --nocapture` | Ran; results in PERFORMANCE.md |
+| Cold start | `scripts/perf/startup.sh` | Ran; ~400 ms fresh, ~370 ms restored |
+| Crash recovery | `kill -9` + relaunch on the release binary | Pass |
+| Single instance | second launch while running | Pass (process level) |
+| PDF artifact | WebKit probe with the app print CSS | 7-page A4 PDF, content verified with `pdftotext` |
+| Debian build/tests | podman `debian:trixie` | Pass (build + 53 tests at that point) |
 
-### Rust tests
+## Phase 6 acceptance checklist
 
-- **Store (31):** fresh/migrated schemas, rollback, newer-schema rejection, notes/workspace/settings, associations, revision conflicts, close retention, backup/restore API, and reopen persistence.
-- **Tauri modules (22):** file I/O and path/symlink/encoding/conflict limits; spell dictionary validation, embedded dictionary checks/suggestions, and installed en_US loading; print/PDF path validation and symlink/read-only rejection; backup creation/validation/restore, empty/multi-tab/file-associated workspace snapshots, traversal/symlink/duplicate/missing-entry/corrupt-checksum/bad-version rejection, failed-restore rollback/safety copy, and restart persistence.
-
-### Frontend and browser tests
-
-- **Vitest:** search/replace (navigation, counts, case/whole-word, Unicode, punctuation, empty/repeated queries, rich mark preservation, undo, block structure), spell hooks (misspellings, suggestions, ignore, personal words, enable/disable, language, unavailable guidance), spell preferences persistence, spell decorations, print HTML escaping/layout/plain mode, find bar, spell/restore dialogs, backup menu flows, print/PDF flows, plus all Phase 0–4 regressions.
-- **Playwright:** find/replace in rich and plain mode including highlight counts and native undo, plus all previous shell/editor/tab/theme/link/reload/prototype flows.
-
-## Phase 5 acceptance checklist
-
-- [x] Find works in both editor modes with highlights, counts, navigation, case, and whole-word modes.
-- [x] Replace/Replace All preserve unaffected formatting and work in both modes.
-- [x] Rich replacement uses undoable ProseMirror transactions; plain replacement preserves native undo in tested flows.
-- [x] Spell checking is local/offline and never transmits document content.
-- [x] Spell checking only decorates text; it never edits content automatically.
-- [x] Printing produces a clean document-only layout.
-- [x] PDF export preserves supported structure/formatting via the print renderer.
-- [x] PDF export does not alter the TXT/Markdown association or saved state.
-- [x] Manual backups include the complete internal workspace database.
-- [x] Backup creation uses SQLite's online backup API and validates the archive.
-- [x] Restore validates format/version/entries/checksum/schema/integrity before replacement.
-- [x] Failed restore rolls back to the safety copy and preserves the existing database.
-- [x] Successful restore recovers notes, formatting, tabs, settings, and workspace state; the app reloads.
-- [x] Existing Phase 0–4 behaviour and tests remain intact.
-- [x] Backup/restore security paths are tested (traversal, symlink, corruption, version, rollback).
-- [x] Documentation reflects the implementation and known limitations.
-- [x] The application builds successfully in the available environment.
+- [x] Outstanding native workflows verified or explicitly documented as unverified with reasons.
+- [x] Settings consistent and persistent, with invalid values falling back safely.
+- [x] Tauri capabilities reviewed and still `["core:default"]`.
+- [x] Filesystem and backup security audited; issues fixed and recorded.
+- [x] JavaScript and Rust dependencies reviewed.
+- [x] Known dependency vulnerabilities investigated; the critical/high `zip` advisories fixed.
+- [x] Targeted property-based testing performed at parsing and persistence boundaries.
+- [x] Startup, editing, persistence and export performance measured.
+- [x] Reliability and recovery tested, including `SIGKILL` and interrupted restore.
+- [x] Single-instance behaviour verified at process level (focus raise not visually confirmed).
+- [x] Fedora compatibility validated.
+- [x] Debian compatibility validated for build and tests.
+- [x] Known technical limitations documented accurately.
+- [x] No proprietary document format introduced.
+- [x] Relevant regression tests pass.
+- [x] Documentation reflects the tested application.
+- [x] The application builds in the available environments.
 
 ## Required user action
 
-- Review the uncommitted Phase 5 changes and create a commit if satisfied (nothing was committed or pushed by this work).
-- Manually verify native print, PDF export, and backup/restore dialogs in `npm run tauri:dev`, plus the outstanding Phase 4 native Open/Save/Save As smoke test.
-- Explicitly approve Phase 6 before any further phase work begins.
+- Review the uncommitted Phase 6 changes and create a commit if satisfied (nothing was committed or pushed by this work).
+- Run the manual native procedure in NATIVE_VERIFICATION.md to close the remaining native-dialog gaps.
+- Decide whether the accepted limitations below are acceptable for the first release before Phase 7 packaging begins.
+- Explicitly approve Phase 7 before any packaging work starts.
 
 ## Update rules
 
-Change phase status only with evidence against the relevant [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) gate. Record blockers and exceptions with owner and next action. Update dates using the project timezone once established. Release status must agree with [CHANGELOG.md](CHANGELOG.md) and [README.md](README.md).
+Change phase status only with evidence against the relevant [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) gate. Record blockers and exceptions with owner and next action. Release status must agree with [CHANGELOG.md](CHANGELOG.md) and [README.md](README.md).

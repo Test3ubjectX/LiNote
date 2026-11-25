@@ -65,6 +65,19 @@ export function FindBar({
     input?.select();
   }, [open, focusNonce]);
 
+  // Escape must close the bar even when focus has moved out of it (for example
+  // after Replace All moves focus to the editor or a button). The bubble phase
+  // keeps dialogs, which stop propagation, in control.
+  useEffect(() => {
+    if (!open) return;
+    function handleDocumentKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      onClose();
+    }
+    document.addEventListener('keydown', handleDocumentKey);
+    return () => document.removeEventListener('keydown', handleDocumentKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const countLabel =

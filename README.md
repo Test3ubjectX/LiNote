@@ -2,7 +2,7 @@
 
 LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. It is designed around a simple tabbed workflow, automatic local persistence, and optional rich-text formatting without growing into a full word processor.
 
-> **Project status: Phase 5 complete — productivity features.** Find and replace, offline spell checking, printing, PDF export, and local backup/restore are implemented on top of the Phase 0–4 editor and persistence stack. Internal notes, workspace state, settings, and external file associations remain in local SQLite. No release exists yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Project status: Phase 6 complete — stabilisation, security audit and Linux compatibility.** Phases 0–5 are implemented and hardened: the security audit, dependency audit, property-based tests, measured performance baselines and Fedora/Debian validation are recorded in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [PERFORMANCE.md](PERFORMANCE.md), [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md) and [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md). Internal notes, workspace state, settings, and external file associations remain in local SQLite. No release exists yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Product scope
 
@@ -14,7 +14,7 @@ LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by
 - Offline spell checking through installed Hunspell dictionaries, with suggestions, ignore, and a personal dictionary.
 - Document-only printing and PDF export using the WebView print layout.
 - Manual local backup and staged restore of the complete internal workspace.
-- Compact formatting toolbar, status bar, light/dark/system themes, custom accent, and adjustable editor font/size.
+- Compact formatting toolbar, status bar, light/dark/system themes, custom accent, and adjustable editor font family and size.
 - Fedora and Debian first, with AppImage, RPM, and DEB packages. GitHub Releases and a verified installation script are planned. Update checks notify only; they never automatically install updates.
 
 ## Technology stack
@@ -33,11 +33,12 @@ The stack has been validated through Phases 0–4 on Fedora Linux 44 (x86_64):
 | File dialogs | `tauri-plugin-dialog` (Rust API only) | 2.8.4 |
 | Markdown import | `markdown-it` (CommonMark + GFM strikethrough) | 14.3.3 |
 | Spell checking | `spellbook` + system Hunspell dictionaries | 0.4.2 |
-| Backup container | `zip` + `sha2` | 2.6.1 / 0.10.9 |
+| Backup container | `zip` + `sha2` | 9.8.2 / 0.10.9 |
 | Printing/PDF | WebKitGTK print operation through `gtk`/`webkit2gtk` | WebKitGTK 2.54.2 |
 | Single instance | `tauri-plugin-single-instance` | 2.5.5 |
 | Icons | Lucide React | 1.80.0 |
 | Unit tests | Vitest + Testing Library | 5.1.1 |
+| Property tests | `fast-check` (TS) and `proptest` (Rust) | 4.11.0 / 1.12.0 |
 | Browser smoke tests | Playwright | 1.65.1 |
 | Backend tests | Cargo test | Rust 1.100.0 |
 
@@ -51,7 +52,7 @@ The production editor uses raw ProseMirror rather than Tiptap so the validated c
 - Accurate block line/column (Unicode code points), word and character counts, mode, UTF-8, and save status.
 - SQLite-backed notes: new empty notes, automatic 500 ms debounced saves, canonical rich content, rename, independent tabs, drag reorder (plus Ctrl+Shift+PageUp/Down), close/middle-click/context close, and last-closed-first Undo.
 - Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll. A 5-second close-retention window keeps closed temporary notes recoverable; expired ones are removed.
-- Appearance settings persist in SQLite; Phase 1 local-storage values migrate once.
+- Appearance settings persist in SQLite, including light/dark/system mode, accent colour, and editor font family and size; Phase 1 local-storage values migrate once. Ctrl+= / Ctrl+- / Ctrl+0 change zoom for the active tab. Zoom is per session and resets to 100% after a restart.
 - Single-instance launch focuses the existing window.
 - Native Open, Import, Save, and Save As for `.txt` and `.md`; file associations, conflict detection, and formatting-loss disclosure.
 - Find/replace with highlighting and match counts in both editor modes; offline spell checking with local dictionaries; document-only printing and PDF export; portable local backup and confirmed restore.
@@ -182,13 +183,17 @@ The native Tauri window was also launched and inspected in WebKitGTK: [native em
 - [CHANGELOG.md](CHANGELOG.md) — release history (currently empty/unreleased).
 - [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md) — package manager, lockfile, update, and audit rules.
 - [LOGGING.md](LOGGING.md) — privacy-preserving frontend and backend logging rules.
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — Phase 6 audit findings, fixes, accepted risks, and dependency advisories.
+- [PERFORMANCE.md](PERFORMANCE.md) — measured engine, persistence, backup and startup baselines with method and environment.
+- [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md) — tested/expected distributions, required libraries, Rust/Node requirements, dictionary packages.
+- [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md) — what was verified on the real desktop build, what was not, and the manual procedure.
 
 ## Developer setup
 
 ### Prerequisites
 
-- Node.js 22 or newer (validated with 24.22.3) and npm (validated with 11.19.1).
-- Rust 1.77.2 or newer (validated with 1.100.0) with `rustfmt` and `clippy`. The repository pins `1.100.0` in `rust-toolchain.toml`; remove or update that file if your environment needs a different toolchain.
+- Node.js **22.19 or newer** (validated with 24.22.3) and npm (validated with 11.19.1).
+- Rust **1.90 or newer** (dependency MSRV; validated with 1.100.0) with `rustfmt` and `clippy`. The repository pins `1.100.0` in `rust-toolchain.toml`; remove or update that file if your environment needs a different toolchain.
 - Linux development libraries for Tauri 2. Fedora 44:
 
   ```bash
@@ -197,7 +202,7 @@ The native Tauri window was also launched and inspected in WebKitGTK: [native em
     libappindicator-gtk3-devel sqlite-devel
   ```
 
-  Debian/Ubuntu package names used by Tauri 2 (not yet exercised by this project; verify on your release):
+  Debian/Ubuntu package names used by Tauri 2 (validated on Debian 13 “trixie”, WebKitGTK 2.54.3; see [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md)):
 
   ```bash
   sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
@@ -234,6 +239,22 @@ npm run verify:rust      # all three Rust gates
 
 npm run tauri:build -- --no-bundle   # production desktop binary (no packages yet)
 ```
+
+Additional Phase 6 checks:
+
+```bash
+npm audit --audit-level=high                 # JavaScript dependency advisories
+cargo audit                                  # Rust advisories (cargo install cargo-audit)
+LINOTE_PERF=1 npx vitest run src/editor/perf.test.ts
+cargo test -p linote-store --release --test perf -- --ignored --nocapture
+cargo test -p linote --release --lib backup::tests::backup_performance -- --ignored --nocapture
+./scripts/perf/startup.sh                    # cold-start measurement on the release binary
+```
+
+Property-based tests run as part of the normal suites (`fast-check` in Vitest,
+`proptest` in Cargo) and cover document envelopes, codecs, search/replace, settings,
+identifiers, and backup/PDF path validation. Results are in [PERFORMANCE.md](PERFORMANCE.md)
+and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
 
 `npm run verify` runs the web and Rust gates together. A GitHub Actions workflow (`.github/workflows/ci.yml`) runs the same web and Rust gates; it requires the GitHub remote to be configured before it can run. Playwright does not launch the native Tauri window (D-017); see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the test-boundary rationale.
 
@@ -317,7 +338,9 @@ Autosave has a 500 ms debounce. A hard process kill can lose edits made since th
 
 External saves are explicit. A temporary note with no file association is never silently converted: Save opens Save As. Closing a file-associated tab keeps the file on disk and removes only the internal note after the retention window. Reloading an external version replaces the internal document only after confirmation; the previous content is not kept as a second durable copy, so the confirmation is deliberate.
 
-Spell checking depends on distribution dictionary packages; without one it is disabled with installation guidance rather than degraded silently. Printing uses the platform's WebKitGTK print dialog and may differ in pagination between WebKitGTK versions. PDF export uses WebKit's print-to-file backend; if that backend is unavailable the export fails with an actionable error and leaves the source note untouched. LiNote does not add page numbers in the WebKit print layout.
+Spell checking depends on distribution dictionary packages; without one it is disabled with installation guidance rather than degraded silently. Printing uses the platform's WebKitGTK print dialog and may differ in pagination between WebKitGTK versions. PDF export uses WebKit's print-to-file backend; if that backend is unavailable the export fails with an actionable error and leaves the source note untouched. LiNote does not add page numbers, and links in the PDF are underlined text rather than clickable annotations (WebKit emits no link annotations).
+
+Per-tab zoom is intentionally not persisted: a restart returns every tab to 100%. Backups are unencrypted and do not include the external TXT/Markdown files themselves, only their associations. Restore replaces the workspace rather than merging. Final-component symlinks are rejected; parent-directory symlinks are not canonicalised. Non-UTF-8 Linux file names are not supported through the UTF-8 path/IPC boundary. Markdown import flattens structures the canonical model does not represent (tables, images, nested lists beyond one level) into readable text. The complete triage is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Installation and releases
 

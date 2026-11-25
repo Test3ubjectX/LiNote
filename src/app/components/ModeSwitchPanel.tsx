@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { describeError } from '../../lib/backend';
 import {
   applyPlainTextEdit,
   createSampleDocument,
@@ -34,9 +35,7 @@ export function ModeSwitchPanel() {
         'Plain-text edits were reconciled into the canonical document. Undo restores the previous version.',
       );
     } catch (cause) {
-      setStatus(
-        cause instanceof Error ? cause.message : 'The plain-text edits could not be applied.',
-      );
+      setStatus(describeError(cause, 'The plain-text edits could not be applied.'));
     }
   }
 
@@ -46,9 +45,7 @@ export function ModeSwitchPanel() {
       setState(replaceDocument(state, reconciled));
       setStatus('Edits applied to the canonical document. Formatting on unchanged text remains.');
     } catch (cause) {
-      setStatus(
-        cause instanceof Error ? cause.message : 'The plain-text edits could not be applied.',
-      );
+      setStatus(describeError(cause, 'The plain-text edits could not be applied.'));
     }
   }
 

@@ -82,6 +82,41 @@ pub enum StoreError {
     MissingAfterWrite,
 }
 
+impl StoreError {
+    /// User-facing text for the interface. Raw SQLite details (column names, SQL
+    /// fragments) stay in the backend so a storage fault never leaks internals or
+    /// looks like an empty workspace.
+    pub fn user_message(&self) -> String {
+        match self {
+            StoreError::Sqlite(_) | StoreError::MissingAfterWrite => {
+                "LiNote could not read or write its notes database. Your existing data was left unchanged.".to_string()
+            }
+            StoreError::UnsupportedSchema { found, supported } => format!(
+                "This notes database was created by a newer version of LiNote (schema {found}); this build supports up to {supported}."
+            ),
+            StoreError::InvalidInput(message) => format!("The request was rejected: {message}."),
+            StoreError::InvalidDocument(_) => {
+                "A stored note contains an invalid document and was not loaded.".to_string()
+            }
+            StoreError::InvalidId(_) => "The request contained an invalid identifier.".to_string(),
+            StoreError::NoteNotFound => "That note no longer exists.".to_string(),
+            StoreError::PendingCloseMissing => {
+                "That closed note can no longer be restored.".to_string()
+            }
+            StoreError::RevisionConflict => {
+                "This note changed after it was loaded. Reopen it and try again.".to_string()
+            }
+            StoreError::ExternalFileNotAssociated => {
+                "This note has no associated file.".to_string()
+            }
+            StoreError::IntegrityCheck(_) => {
+                "The notes database failed its integrity check. Restore a backup or start a new database.".to_string()
+            }
+            StoreError::InvalidBackup(message) => format!("The backup was rejected: {message}"),
+        }
+    }
+}
+
 /// Owns the SQLite connection. Callers wrap it in a `Mutex` when shared across
 /// Tauri command threads because `Connection` is `Send` but not `Sync`.
 #[derive(Debug)]
@@ -455,6 +490,33 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp dir");
         let store = Store::open(directory.path().join("linote.db")).expect("open store");
         (directory, store)
+    }
+
+    #[test]
+    fn maps_storage_errors_to_user_facing_text() {
+        let sqlite = StoreError::Sqlite(rusqlite::Error::InvalidColumnType(
+            2,
+            "document_json".to_string(),
+            rusqlite::types::Type::Blob,
+        ));
+        let message = sqlite.user_message();
+        assert!(message.contains("could not read or write its notes database"));
+        assert!(!message.contains("document_json"));
+        assert!(!message.contains("Sqlite"));
+
+        assert!(StoreError::RevisionConflict
+            .user_message()
+            .contains("changed after it was loaded"));
+        assert!(StoreError::UnsupportedSchema {
+            found: 9,
+            supported: 3
+        }
+        .user_message()
+        .contains("schema 9"));
+        assert_eq!(
+            StoreError::NoteNotFound.user_message(),
+            "That note no longer exists."
+        );
     }
 
     #[test]

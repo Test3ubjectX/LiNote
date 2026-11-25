@@ -21,6 +21,7 @@ These instructions apply to all work in the LiNote repository. Read [README.md](
 - Keep UI, editor/domain logic, persistence, OS integration, and packaging behind clear interfaces. Prefer small modules and explicit types over broad abstractions.
 - Use readable names and comments to explain non-obvious decisions and invariants. Do not add comments that merely restate code.
 - Validate all inputs at trust boundaries, use parameterized database access, minimize Tauri capabilities, and keep frontend content out of privileged contexts.
+- Never show raw backend/SQLite error text in the interface: map storage errors to user-facing messages (`StoreError::user_message`) and normalise string IPC rejections with `describeError`. A failed load must be visible, never an empty-looking workspace.
 - Add focused unit, integration, and end-to-end tests for behavior and regressions. Tests are part of implementation quality gates; do not mark a feature complete until the relevant gates pass.
 - Run formatting, linting, type checks, tests, security checks, and package smoke tests required by the current phase. Report exact commands and outcomes; never claim checks that were not run.
 - Do not commit secrets, user note contents, signing keys, credentials, or generated personal data.

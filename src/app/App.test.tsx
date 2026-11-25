@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setBackupServiceForTests } from '../lib/backup';
 import type { BackupService, BackupSummary } from '../lib/backup';
 import { setFileServiceForTests } from '../lib/files';
+import { setWorkspaceRepositoryForTests } from '../lib/persistence';
+import { createPreviewRepository } from '../lib/persistence/previewRepository';
 import type { FileService } from '../lib/files/types';
 import { setPrintServiceForTests } from '../lib/printing';
 import type { PrintService } from '../lib/printing';
@@ -56,6 +58,7 @@ afterEach(() => {
   setSpellServiceForTests(null);
   setBackupServiceForTests(null);
   setPrintServiceForTests(null);
+  setWorkspaceRepositoryForTests(null);
 });
 
 function createSpellService(): SpellService {
@@ -120,6 +123,23 @@ describe('LiNote application shell', () => {
     expect(follows(editor, statusBar)).toBe(true);
     expect(document.querySelector('aside')).toBeNull();
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('surfaces a workspace load failure instead of a silent empty state', async () => {
+    const repository = createPreviewRepository();
+    repository.loadWorkspace = async () => {
+      throw new Error(
+        'LiNote could not read or write its notes database. Your existing data was left unchanged.',
+      );
+    };
+    setWorkspaceRepositoryForTests(repository);
+
+    render(<App />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'could not read or write its notes database',
+    );
+    expect(screen.getByText('No notes open')).toBeInTheDocument();
   });
 
   it('starts empty when there is no saved workspace', async () => {

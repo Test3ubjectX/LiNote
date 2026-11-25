@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — Phase 6: stabilisation, security audit and Linux compatibility
+
+### Security
+
+- Replaced the production Content Security Policy with a least-privilege one: same-origin scripts, `ipc:` connections, inline styles only where ProseMirror requires them, and no objects, frames, form submissions or base-uri changes. Vite dev origins moved to `devCsp`; images are denied (`img-src 'none'`).
+- Upgraded `zip` from 2.6.1 to 9.8.2, clearing six RustSec advisories (one critical) in the backup archive dependency. LiNote never called the affected `extract()` helpers.
+- Added a 32 MiB cap on Hunspell dictionary files before loading.
+- Read-only backup and PDF targets are now rejected before writing.
+
+### Fixed
+
+- A workspace that failed to load showed "No notes open" with no explanation. Load failures now render an alert above the empty state.
+- Backend errors were discarded: Tauri rejects with strings, but the interface only read `Error.message`, so file, backup, spell and storage failures appeared as generic text. All error paths now use `describeError`, and storage errors are mapped to user-facing messages so raw SQLite detail (column names, SQL types) never reaches the interface.
+- Escape did not always close the find bar after Replace All moved focus out of it; it now closes from anywhere while open.
+- The declared Rust MSRV (`1.77.2`) was far below what the lockfile requires; it is now `1.90`. The Node engine floor is now `22.19`, matching Vitest's requirement.
+
+### Added
+
+- Editor font family (sans/system/serif/monospace) and size (12–28 px) settings, persisted with the appearance preferences and included in backups.
+- Property-based tests: `proptest` for document envelopes, titles, settings, identifiers and backup/PDF path validation; `fast-check` for document round-trips, projection reconciliation, search/replace invariants, text normalisation and Markdown import stability.
+- Opt-in performance harnesses (engine, persistence, backup/restore, cold start) and measured baselines in PERFORMANCE.md.
+- Opt-in startup tracing (`LINOTE_STARTUP_TRACE`) that prints elapsed milliseconds only.
+- Documentation: SECURITY_AUDIT.md, PERFORMANCE.md, LINUX_COMPATIBILITY.md, NATIVE_VERIFICATION.md.
+
+### Changed
+
+- `scripts/perf/startup.sh` measures cold start of the release binary.
+- Fedora 44 and Debian 13 (trixie) build/test results are recorded; Debian requires Rust ≥1.90 via rustup and Node ≥22.19 for the test runner.
+
+### Known limitations confirmed in this phase
+
+- PDF links are underlined text, not clickable annotations; no page numbers are added by the WebKit print path.
+- Per-tab zoom still resets to 100% after restart.
+- Backups remain unencrypted and exclude external files; restore replaces rather than merges.
+- Native menu/dialog workflows (Open/Save/Print/PDF/Backup) could not be automated in this environment; the manual procedure is in NATIVE_VERIFICATION.md.
+
 ## Unreleased — Phase 5: productivity features
 
 ### Added

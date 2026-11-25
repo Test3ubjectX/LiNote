@@ -31,7 +31,7 @@ import {
 import type { PlainTextEditorHandle } from '../../editor/view/PlainTextEditor';
 import { getBackupService } from '../../lib/backup';
 import type { BackupSummary } from '../../lib/backup';
-import { backend, isTauriRuntime } from '../../lib/backend';
+import { backend, describeError, isTauriRuntime } from '../../lib/backend';
 import { getPrintService } from '../../lib/printing';
 import { createMenuDefinitions } from '../menus/menuDefinitions';
 import { useFindReplace } from '../find/useFindReplace';
@@ -57,7 +57,7 @@ interface SpellMenuState {
 type PrintJob = { readonly kind: 'print' } | { readonly kind: 'pdf'; readonly path: string };
 
 function messageFromError(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return describeError(error, fallback);
 }
 
 export function ApplicationShell() {

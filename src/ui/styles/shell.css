@@ -178,6 +178,23 @@
   text-align: center;
 }
 
+/* Empty/error state shares the editor surface padding so a load failure banner
+   lines up with the document area instead of touching the window edge. */
+.editor-empty-region {
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+  max-width: 840px;
+  min-height: 100%;
+  padding: clamp(24px, 4vw, 48px) clamp(20px, 6vw, 64px) 72px;
+}
+
+.editor-empty-region .editor-no-notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+
 /* Status bar */
 .status-bar {
   align-items: center;

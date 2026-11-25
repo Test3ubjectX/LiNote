@@ -66,6 +66,14 @@ describe('FindBar', () => {
     expect(props.onReplaceAll).toHaveBeenCalled();
   });
 
+  it('closes on Escape from outside the bar, after focus has moved away', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
   it('closes with Escape and disables navigation at zero matches', async () => {
     const user = userEvent.setup();
     const props = setup({ total: 0, currentIndex: -1 });

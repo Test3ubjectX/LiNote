@@ -260,6 +260,16 @@ Closing a file-associated tab whose external file is stale prompts Save/Discard/
 - Unparseable note documents are not silently deleted: their workspace reference is removed and a warning is shown; the note row remains available for future recovery tooling.
 - There is no second copy/checkpoint of every document. The earlier committed revision is the recovery point if a write is interrupted.
 
+## Appearance settings
+
+Mode (light/dark/system), accent colour (preset or custom hex), and editor font family
+and size are stored as one JSON value under the `appearance` setting, parsed field by
+field so a single invalid field falls back to its default without discarding the
+others. Font size is clamped to 12–28 px and applied as `--editor-font-size`; family
+maps to a stack in `--font-editor`. The Phase 1 local-storage value migrates once and
+remains a mirror for browser preview. Per-tab zoom is session state, not a persisted
+preference.
+
 ## Appearance settings migration
 
 - `main.tsx` awaits `loadPersistedAppearance` before the first render.
@@ -288,6 +298,9 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - Spell checking is entirely local. Only candidate words cross IPC (bounded and debounced); no document text is sent to a remote service, and dictionary loading is restricted to fixed system directories with validated language identifiers.
 - Backups are ZIPs with exactly `manifest.json` and `linote.db`; entry names are never used as paths. Restore rejects traversal, symlinks, duplicates, unknown entries, oversized entries, bad checksums, unsupported formats/versions, and newer schemas. Staging and the pre-restore safety copy use private app-data directories/files with `0600` permissions. No backup encryption is implemented (out of scope).
 - Print/PDF use the same escaping renderer as the editor preview and never inject imported HTML. PDF targets are absolute `.pdf` paths from a dialog, reject traversal/symlinks/read-only files, and are written through a temporary file.
+- The production CSP permits only same-origin scripts, same-origin/`ipc:` connections, inline styles (required by ProseMirror style attributes), and denies objects, frames, form submissions and base-uri changes; Vite's dev origins exist only in `devCsp` (D-045).
+- Every storage failure is mapped to user-facing text by `StoreError::user_message()`, and the frontend normalises `Error`, string and `{ message }` rejections through `describeError`; no SQLite internals reach the interface (D-046). A workspace that fails to load shows an alert instead of an empty state.
+- `zip` is pinned to 9.x; the 2.6.x advisories do not apply to LiNote's non-`extract()` usage, but the upgrade removes them (SECURITY_AUDIT.md).
 - Note content is never logged.
 
 ## Testing and performance
@@ -296,6 +309,9 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - **Vitest:** schema/editor/reconciliation regressions, TXT/Markdown codecs and escaping, formatting-loss reporting, search/matching and undoable rich replacement, spell hooks/decorations/preferences, print HTML rendering, backup/restore dialogs, appearance migration, controller autosave/flush/restore/retention/recovery, external Open/Import/Save/Save As/conflict/reload/race flows, file dialogs, tab components, status, shortcuts, and shell.
 - **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, find/replace in rich and plain mode (including native undo), overflow/narrow layout, file menu actions, prototype regression. Native dialogs, printing, PDF export, and dictionary selection are not automatable here; services are injected in tests.
 - **Native checks:** v2→v3 migration with data preserved, settings import row, single-instance process count, restored existing workspace, file modes 0700/0600, and installed Hunspell dictionary loading.
+- **Property-based tests (Phase 6):** `proptest` for document envelopes, titles, settings, identifiers, backup paths and PDF paths; `fast-check` for document round-trips, projection reconciliation idempotence, search/replace invariants, text normalisation and Markdown import/re-encode stability.
+- **Performance harnesses (Phase 6):** opt-in Vitest engine measurements, ignored Cargo persistence and backup baselines in release mode, and `scripts/perf/startup.sh` for cold start. Results are recorded in PERFORMANCE.md rather than asserted as thresholds.
+- **Native desktop verification (Phase 6):** launch/rendering in light and dark, workspace restoration, per-tab failure isolation, load-failure banner, plain-mode spell underlines cross-checked against `hunspell -l`, `SIGKILL` crash recovery, single-instance process count, and a real WebKit PDF artifact. Menu/dialog interaction is documented as unverified in NATIVE_VERIFICATION.md.
 
 Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3/4 startup, autosave, and external-save latency were not separately profiled; file work is asynchronous and off the UI thread. Markdown parsing is bounded by the 10 MiB file limit, a 100,000-block limit, and markdown-it's nesting limit. The added Markdown parser increases the frontend bundle; this is recorded rather than hidden.
 

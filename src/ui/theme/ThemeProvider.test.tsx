@@ -146,6 +146,19 @@ describe('ThemeProvider', () => {
     expect(screen.getByTestId('mode')).toHaveTextContent('dark');
   });
 
+  it('applies editor font family and size as CSS variables', () => {
+    render(
+      <ThemeProvider
+        persist={false}
+        initialPreferences={{ ...DEFAULT_APPEARANCE, editorFont: 'mono', editorFontSize: 20 }}
+      >
+        <Probe />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.style.getPropertyValue('--editor-font-size')).toBe('20px');
+    expect(document.documentElement.style.getPropertyValue('--font-editor')).toContain('monospace');
+  });
+
   it('throws when useTheme is used outside the provider', () => {
     expect(() => render(<Probe />)).toThrow(/ThemeProvider/);
   });

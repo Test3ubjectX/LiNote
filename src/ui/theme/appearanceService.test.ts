@@ -36,7 +36,7 @@ describe('appearance settings migration', () => {
     repository = createPreviewRepository(createMemoryStorage());
     setWorkspaceRepositoryForTests(repository);
     saveAppearancePreferences(
-      { mode: 'dark', accent: 'violet', customAccent: '#123456' },
+      { ...DEFAULT_APPEARANCE, mode: 'dark', accent: 'violet', customAccent: '#123456' },
       settingsStorage,
     );
 
@@ -45,6 +45,8 @@ describe('appearance settings migration', () => {
       mode: 'dark',
       accent: 'violet',
       customAccent: '#123456',
+      editorFont: DEFAULT_APPEARANCE.editorFont,
+      editorFontSize: DEFAULT_APPEARANCE.editorFontSize,
     });
 
     const stored = await repository.loadSettings();
@@ -76,7 +78,7 @@ describe('appearance settings migration', () => {
     setWorkspaceRepositoryForTests(repository);
 
     await persistAppearance(
-      { mode: 'light', accent: 'teal', customAccent: '#00aa88' },
+      { ...DEFAULT_APPEARANCE, mode: 'light', accent: 'teal', customAccent: '#00aa88' },
       settingsStorage,
     );
 

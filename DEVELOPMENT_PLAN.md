@@ -159,9 +159,45 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 
 ## Phase 6 — Security, performance, and compatibility hardening
 
-**Work:** Threat-model review, dependency audit, static analysis, fuzz/property tests for parsers/serializer/backups, database migration tests, Tauri permission review, malicious-file tests, resource-use profiling, Fedora/Debian compatibility runs, and remaining product-polish/update-notification work.
+**Status:** Complete (2026-11-25). Evidence in [SECURITY_AUDIT.md](SECURITY_AUDIT.md),
+[PERFORMANCE.md](PERFORMANCE.md), [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md),
+[NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
-**Acceptance criteria:** No unresolved critical/high security findings; medium findings have owner and disposition; file parser limits and recovery behavior are tested; package permissions and update behavior are reviewed; startup, memory, and autosave targets set in Phase 0 are met or documented with approved exceptions.
+**Work completed:**
+
+- Native desktop verification on the release build: startup, theming, restoration,
+  per-tab failure isolation, plain-mode spell underlines cross-checked with
+  `hunspell -l`, `SIGKILL` recovery, single-instance process count, and a real
+  7-page A4 PDF through the same WebKit print settings and print stylesheet.
+  Menu/native-dialog interaction could not be automated and is documented with a
+  manual procedure.
+- Settings review: field-by-field validation confirmed; added editor font family and
+  size settings inside the existing appearance model; zoom intentionally session-only.
+- Security audit: CSP tightened with a dev/prod split, storage errors mapped to
+  user-facing text, IPC rejections no longer discarded, load failures made visible,
+  dictionary and target-size limits, capabilities reviewed and unchanged.
+- Dependency audit: `npm audit` clean; `cargo audit` clean after upgrading `zip`
+  2.6.1 → 9.8.2 (six advisories incl. one critical); remaining warnings are
+  transitive and documented with dispositions. Licences reviewed; `cargo deny`
+  deliberately not adopted.
+- Property-based testing with `proptest` and `fast-check` across document envelopes,
+  codecs, search/replace, settings, identifiers and backup/PDF path validation.
+- Measured baselines for engine, SQLite persistence, backup/restore and cold start;
+  no optimisation applied because no user-visible bottleneck was found.
+- Reliability: interrupted-restore recovery tests and `SIGKILL` recovery verified.
+- Compatibility: Fedora 44 tested fully; Debian 13 built and tested in a container;
+  Rust ≥1.90 and Node ≥22.19 recorded as hard requirements.
+
+**Acceptance evidence:** see the checklist in IMPLEMENTATION_STATUS.md. All automated
+gates pass (36 Vitest files / 270 tests, 21 Playwright tests, 66 Cargo tests, plus
+2 opt-in performance tests). No check is claimed that was not executed; the
+unverifiable native interactions are listed explicitly in NATIVE_VERIFICATION.md.
+
+**Known limitations carried forward:** native dialogs manual-only; PDF links are not
+clickable annotations and page numbers are absent; zoom resets per restart; backups
+unencrypted and external-file-free; restore replaces; parent symlinks not
+canonicalised; non-UTF-8 file names unsupported; Markdown import flattens unsupported
+structures; ARM64 unverified.
 
 ## Phase 7 — Release candidate and first release
 

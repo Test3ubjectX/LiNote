@@ -37,11 +37,22 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-/** Converts unknown thrown values from IPC into a readable message for the UI. */
-export function describeError(cause: unknown): string {
-  if (cause instanceof Error) return cause.message;
-  if (typeof cause === 'string') return cause;
-  return 'The backend returned an unexpected error.';
+/**
+ * Converts unknown thrown values from IPC into a readable message for the UI.
+ * Tauri rejects with plain strings, so an `Error`-only check would discard every
+ * backend message and leave the user with a generic fallback.
+ */
+export function describeError(
+  cause: unknown,
+  fallback = 'The backend returned an unexpected error.',
+): string {
+  if (cause instanceof Error) return cause.message.trim() || fallback;
+  if (typeof cause === 'string') return cause.trim() || fallback;
+  if (typeof cause === 'object' && cause !== null) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message.trim();
+  }
+  return fallback;
 }
 
 /**
