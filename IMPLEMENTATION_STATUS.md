@@ -1,9 +1,9 @@
 # Implementation Status
 
-**Overall:** Phase 0 foundation and technical validation complete on Fedora Linux 44 (x86_64); Phase 1 not started
+**Overall:** Phase 1 design system and application shell complete on Fedora Linux 44 (x86_64); Phase 2 not started
 **Last updated:** 2026-11-25
-**Current phase:** Phase 0 complete — awaiting approval to start Phase 1
-**Repository:** Local Git repository on `main`; no remote configured; no commit created because Git identity is not configured.
+**Current phase:** Phase 1 complete — awaiting approval to start Phase 2
+**Repository:** Local Git repository on `main`. Phase 0 is committed at `c5bda4e`; Phase 1 changes are uncommitted pending review. Git identity is configured. No remote is set.
 
 ## Environment used for validation
 
@@ -13,58 +13,62 @@
 | Node.js / npm | 24.22.3 / 11.19.1 |
 | Rust / Cargo | 1.100.0 / 1.100.0 |
 | Tauri CLI / `tauri` crate | 2.12.6 / 2.12.7 |
-| GTK 3 | 3.24.52 |
-| WebKitGTK 4.1 | 2.54.2 |
-| libsoup 3 | 3.6.6 |
+| GTK 3 / WebKitGTK 4.1 | 3.24.52 / 2.54.2 |
 | SQLite | 3.51.2 (bundled through rusqlite 0.43.0) |
 | React / TypeScript / Vite | 19.3.1 / 6.0.3 / 8.3.8 |
+| Lucide React | 1.80.0 |
 | Vitest / Playwright | 5.1.1 / 1.65.1 |
 
 ## Phase tracking
 
 | Phase | Status | Evidence / next action |
 |---|---|---|
-| 0. Project foundation and technical validation | Complete for foundation scope | See checklist and deferred items below; evidence recorded in this file. |
-| 1. Repository foundation | Not started | Phase 0 created workspace, lockfiles, capability baseline, store, migrations, fixtures, and setup docs. Remaining: CI, formal toolchain/dependency policy, logging policy, fresh-checkout proof. |
-| 2. Core editor and document model | Not started | Requires Tiptap UI decision, full schema, keyboard/accessibility work, and the Phase 0 reconciliation baseline. |
-| 3. Local persistence and lifecycle | Not started | Requires notes/session schema, autosave, session restore, close/Undo queue, and crash recovery tests. |
-| 4. File operations and settings | Not started | Requires import/export codecs, loss warnings, dialogs, and settings persistence. |
-| 5. Product polish and integration | Not started | Requires tabs, menus, shortcuts, single-instance focus, update notice, accessibility review, and native E2E. |
-| 6. Security, performance, compatibility | Not started | Requires Debian validation, package smoke tests, dependency audits, fuzzing, and numeric performance budgets. |
-| 7. Release candidate and first release | Not started | Requires AppImage/RPM/DEB artifacts, checksums/signatures, verified install script, and release notes. |
+| 0. Project foundation and technical validation | Complete for foundation scope | Committed at `c5bda4e`; deferred Debian/package/budget items remain in Phase 6/7. |
+| 1. Design system and main application interface | Complete | Shell, tokens, themes, components, tests, CI/policies and documentation implemented; see below. |
+| 2. Core editor and document model | Not started | Requires Tiptap/ProseMirror editor surface, mode-switch integration, keyboard editing, status calculations. |
+| 3. Local persistence and lifecycle | Not started | Requires notes/session schema, autosave, restore, close/Undo queue, crash recovery. |
+| 4. File operations and settings | Not started | Requires codecs, loss warnings, dialogs, settings persistence (including migrating appearance preferences). |
+| 5. Product polish and integration | Not started | Requires full tab UX, shortcuts, toolbar overflow handling, single-instance focus, update notice, accessibility review, native E2E. |
+| 6. Security, performance, compatibility | Not started | Requires Debian validation, package smoke tests, dependency audits, fuzzing, performance budgets. |
+| 7. Release candidate and first release | Not started | Requires AppImage/RPM/DEB artifacts, checksums/signatures, verified install script, release notes. |
 
-## Completed in Phase 0
+## Completed in Phase 1
 
-- Git repository initialised on `main`; `.gitignore` covers Node, Rust/Tauri output, test reports, local databases, logs, and environment files. Dependency lockfiles are present and intended for version control.
-- Tauri 2 application scaffold with a React 19 + strict TypeScript frontend, Vite dev server, and Rust backend.
-- Typed frontend/backend bridge (`app_info` and validation-record commands) verified in the running desktop window.
-- Minimal Tauri capability allowlist (`core:default`) and a CSP limited to the app, IPC, and the Vite dev websocket.
-- SQLite store crate with bundled SQLite, `PRAGMA user_version` migrations, input bounds, CRUD, and typed errors. The app creates `linote.db` under `~/.local/share/dev.linote.app/` with directory mode `0700` and file mode `0600`.
-- Canonical ProseMirror document model with paragraphs, headings 1–3, flat bullet/ordered lists, and bold/italic/underline/link/colour/font-size marks.
-- Plain-text projection, line → token → character reconciliation, `.linote` versioned JSON codec, and undo/redo helpers.
-- Phase 0 validation harness in the app shell showing backend information, a real SQLite CRUD check, and the rich/plain mode prototype.
-- Quality tooling: strict TypeScript, ESLint, Prettier, Vitest + Testing Library + jsdom, Playwright, `cargo fmt`, Clippy with `-D warnings`, and Cargo tests.
-- Documentation updated across README, ARCHITECTURE, DECISIONS, DEVELOPMENT_PLAN, IMPLEMENTATION_STATUS, CHANGELOG, and SECURITY.
+- **Application shell:** fixed vertical order (tabs → menu bar → formatting toolbar → editor → status bar), no sidebar, editor fills remaining height, shell does not scroll, only the editor does.
+- **Design system:** centralised tokens for light/dark surfaces, text, borders, accent, status colours, spacing, radii, typography, control/row sizes, motion, focus, and layering. Components consume semantic variables.
+- **Themes:** light (default), dark, and follow-system with live `prefers-color-scheme` changes. Five preset accents plus custom hex; readable foreground chosen by luminance; values persist under `linote.appearance.v1` through a replaceable settings service.
+- **Tabs:** active/inactive/hover/unsaved states, close controls, new-tab control, horizontal overflow, roving focus and Arrow/Home/End navigation. Representative tabs are in-memory only.
+- **Menus:** File/Edit/View/Format/Help with accessible dropdowns, disabled planned actions, enabled New tab and Appearance actions, Escape/outside-click dismissal, Arrow Left/Right menu switching, and focus return.
+- **Formatting toolbar:** grouped bold/italic/underline/strikethrough, text and highlight colours, font family/size, paragraph style, lists, link, and alignment controls with pressed/disabled states, accessible labels, tooltips, and a visible `Preview` boundary. It scrolls horizontally at narrow widths.
+- **Editor workspace:** non-editable, theme-aware placeholder with honest empty states for an open note and no open notes. The Phase 0 harness remains separately reachable.
+- **Status bar:** line/column, words, characters, encoding, zoom, and save state placeholders; compact and anchored at the bottom.
+- **Reusable components:** `IconButton`, `ToolbarButton`, `ColourPicker`, `Separator`, `TabItem`, `TabBar`, `MenuBar`/`MenuDropdown`, `FormattingToolbar`, `EditorWorkspace`, `StatusBar`, `ApplicationShell`, `ThemeProvider`, `ThemeSelector`.
+- **Prototype preservation:** Phase 0 harness moved to lazy `#/prototype`, with scoped styles and no inclusion in the default bundle.
+- **Foundation:** GitHub Actions CI (frontend + Rust), dependency policy, logging policy, capability review (unchanged `core:default`), and clean-copy installation verification.
+- **Screenshots:** verified native light screenshot and Chromium dark/narrow previews under `docs/screenshots/`.
 
 ## Partially completed or deliberately deferred
 
-- **Debian validation** — not exercised. Debian 13 (or a release with `libwebkit2gtk-4.1-dev`) is the expected baseline. Deferred to Phase 6/7 (D-018).
-- **Package formats** — AppImage, RPM, and DEB were not built; `tauri build` was run with `--no-bundle`. Deferred to Phase 7.
-- **Numeric performance budgets** — commands are recorded, but startup/memory/autosave budgets need profiling in Phase 6.
-- **`.linote` migration** — version fields and rejection of unknown versions exist; automated migration/versioned codecs are deferred to Phase 3/4.
-- **Native-window end-to-end automation** — Playwright runs only against the Vite preview. `tauri-driver`/WebKitWebDriver is not installed; native UI coverage is manual for now (D-017).
-- **Tiptap** — not introduced. Phase 0 validated ProseMirror core directly; the editor UI layer is a Phase 2 decision (D-016).
-- **Git commit** — no commit was created because `user.name` and `user.email` are unset. No history was rewritten and no remote was added.
+- **Native dark-theme screenshot** was not captured; dark and narrow layouts were visually inspected in the Chromium preview, and the native light window was inspected in WebKitGTK. Theme behaviour itself is covered by component/Playwright tests.
+- **Playwright** still runs against Vite preview only; it does not exercise the native Tauri window. `tauri-driver`/WebKitWebDriver remains deferred (D-017).
+- **CI** is implemented but has not executed on GitHub because no remote exists. The same commands were run locally and in a clean temporary copy.
+- **Cargo dependency audit** (`cargo audit`/`cargo deny`) and license review are still Phase 6.
+- **Appearance persistence** uses WebKit `localStorage`; Phase 4 must migrate it into the settings table.
+- **Toolbar overflow** uses an internal horizontal scroll. A discoverable overflow menu is deferred to Phase 5.
+- **Menu actions** other than New tab and Appearance are intentionally disabled until their phases exist.
+- **Tab behaviours** such as drag reorder, middle-click close, context menu, rename, and undo-close are deferred as specified.
 
 ## Known issues and limitations
 
-- Plain-mode reconciliation cannot preserve formatting on completely rewritten lines: such a line loses old marks and becomes a paragraph. Inserted lines are paragraphs; splitting a heading duplicates the heading; inserting a paragraph between list items splits the list; deleting a separator keeps the first line's block style. These are tested, documented behaviors, not silent conversions.
-- Nested lists, blockquotes, images, tables, and other rich nodes are outside the Phase 0 schema and must not be claimed as supported.
-- The alignment algorithm caps LCS work (250,000 sequence cells, 1,000,000 character cells). Very large rewrites degrade to contiguous replacement but still reproduce the edited text exactly.
-- The validation table (`validation_records`) is a Phase 0 proof, not the notes schema. It must be removed or migrated when Phase 3 introduces real tables.
-- The browser preview cannot reach the backend or database; the UI reports that explicitly.
-- The application currently makes no network calls. Update checking is not implemented.
-- License, contribution process, security contact, and repository URL remain unset placeholders.
+- Tabs create only placeholder records; closing or adding tabs creates no document and survives nothing after reload.
+- The editor is a placeholder; no text can be entered until Phase 2.
+- Formatting controls change their own pressed/selected state only, clearly marked `Preview`; they do not modify a document.
+- Status counts are placeholders, not document statistics.
+- The native window uses the platform title bar; custom window chrome is out of scope.
+- The appearance control hides its text label below 760px and keeps an icon-only labelled button.
+- Below 560px the status bar hides word/character placeholders to preserve the save state. The configured minimum window is 640px.
+- The appearance side-effect writes defaults on first mount; this is harmless but will be replaced by the Phase 4 settings service.
+- No network calls, telemetry, or note-content persistence exist in Phase 1.
 
 ## Build and test status (executed 2026-11-25)
 
@@ -72,63 +76,75 @@
 |---|---|---|
 | TypeScript | `npm run typecheck` | Pass, no diagnostics |
 | ESLint | `npm run lint` | Pass, no diagnostics |
-| Prettier | `npm run format:check` | Pass, all matched files formatted |
-| Frontend unit tests | `npx vitest run` | Pass, 5 files / 49 tests |
-| Frontend production bundle | `npm run build` | Pass (Vite 8.3.8) |
-| Playwright smoke | `npx playwright test` | Pass, 2 tests (Chromium 1255) |
+| Prettier | `npm run format:check` | Pass |
+| Frontend unit/component tests | `npx vitest run` | Pass, 12 files / 90 tests |
+| Frontend production build | `npm run build` | Pass; shell 249.63 kB (78.28 kB gzip), lazy prototype 101.62 kB (31.15 kB gzip) |
+| Playwright | `npx playwright test` | Pass, 7 tests |
 | Rust formatting | `cargo fmt --all --check` | Pass |
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings |
-| Cargo tests | `cargo test --workspace` | Pass, 8 store tests + doc tests |
+| Cargo tests | `cargo test --workspace --locked` | Pass, 8 store tests + doc tests |
 | Desktop release build | `npm run tauri:build -- --no-bundle` | Pass; binary at `target/release/linote` |
-| Desktop launch smoke | `./target/release/linote` (12 s timeout) | Process stayed alive with no errors; window shown; database created |
-| SQLite persistence across restart | `cargo test -p linote-store persists_records_across_reopen` | Pass |
+| Native launch + screenshot | `./target/release/linote` + active-window capture | Window rendered the shell with live Rust data; screenshot saved |
+| Clean-checkout install | temp copy: `npm ci`, `npm run verify:web`, `cargo test --workspace --locked` | Pass |
+| Dependency audit | `npm audit --audit-level=high` | 0 vulnerabilities |
 
-The launch smoke created `~/.local/share/dev.linote.app/linote.db` with `PRAGMA user_version = 1` and the `validation_records` table. A screenshot check confirmed the window displays live application info from Rust (name, version, backend, schema version, database path) and the editor prototype.
+## Phase 1 acceptance checklist
 
-## Phase 0 acceptance checklist
-
-- [x] Existing repository and documentation safely inspected; no history existed to preserve.
-- [x] Git workflow established without destructive changes (repository initialised on `main`; nothing committed yet).
-- [x] Appropriate `.gitignore` configured.
-- [x] Dependency and tool versions documented.
-- [x] Development setup instructions available (README).
-- [x] Tauri 2 application scaffold established.
-- [x] React and strict TypeScript frontend working.
-- [x] Rust backend working.
-- [x] Frontend/backend communication verified in the running window.
-- [x] Desktop application launches successfully on Fedora 44.
-- [x] Production build succeeds with `--no-bundle` in the available environment.
-- [x] SQLite integration validated.
-- [x] CRUD operations tested (Rust and through the live IPC wrapper).
-- [x] Persistence across application restarts verified by reopening the database file.
-- [x] Database integration decision documented (D-014).
-- [x] Editor technology evaluated (D-013, D-016).
-- [x] Unified document model investigated.
-- [x] Rich/plain switching prototype implemented.
-- [x] Formatting preservation tests implemented.
-- [x] Text-editing edge cases investigated and tested.
-- [x] External TXT/Markdown export limitations documented.
-- [x] Remaining architectural risks identified (D-013, D-015, D-017).
+- [x] Tab bar at the top.
+- [x] Menu bar below the tabs.
+- [x] Formatting toolbar below the menu.
+- [x] Editor workspace in the central remaining area.
+- [x] Status bar at the bottom.
+- [x] No sidebar introduced.
+- [x] Layout behaves at 640×480 and desktop widths; page does not overflow horizontally.
+- [x] Centralised design tokens implemented.
+- [x] Light theme implemented.
+- [x] Dark theme implemented.
+- [x] Follow-system theme implemented and reacts to OS changes.
+- [x] Accent colour system implemented (presets + custom).
+- [x] Consistent typography and spacing.
+- [x] Rounded visual language applied consistently.
+- [x] One icon system (Lucide) with consistent sizing.
+- [x] Tab bar visual component implemented.
+- [x] Menu bar implemented.
+- [x] Dropdown menus implemented with disabled planned actions.
+- [x] Formatting toolbar implemented.
+- [x] Editor placeholder implemented.
+- [x] Status bar implemented.
+- [x] Reusable components documented in architecture/design guidelines.
+- [x] Keyboard focus visible.
+- [x] Controls have accessible labels.
+- [x] Menus have appropriate semantics and keyboard navigation.
+- [x] Disabled states are clear.
+- [x] Contrast reviewed and muted text adjusted for AA.
+- [x] Keyboard interaction tested for tabs, menus, and the appearance popover.
+- [x] CI workflow implemented (local equivalent verified; no GitHub remote yet).
+- [x] Dependency policy documented.
+- [x] Logging policy documented.
+- [x] Fresh-checkout setup verified in a temporary copy.
+- [x] Tauri capability baseline reviewed; no new permissions added.
 - [x] TypeScript checks pass.
-- [x] ESLint checks pass.
-- [x] Formatting checks pass.
+- [x] ESLint passes.
+- [x] Prettier checks pass.
 - [x] Frontend tests pass.
 - [x] Rust formatting passes.
-- [x] Clippy passes with no warnings.
+- [x] Clippy passes.
 - [x] Cargo tests pass.
 - [x] Production build passes.
-- [x] Architecture documentation updated.
-- [x] Technical decisions documented.
+- [x] Existing Phase 0 tests remain passing (model, store, prototype route).
+- [x] Design guidelines updated.
+- [x] Architecture updated.
+- [x] Decisions updated.
 - [x] Development plan updated.
 - [x] Implementation status updated.
 - [x] Changelog updated.
-- [x] README updated.
+- [x] README updated with verified screenshots and commands.
 
 ## Required user action
 
-- Configure Git identity (`git config user.name "…"`, `git config user.email "…"`) and review the initial commit. Nothing has been committed or pushed.
-- Approve Phase 1 before further feature work.
-- Decide whether Debian/package validation must move earlier than Phase 6/7; the current plan defers it explicitly.
+- Review the Phase 1 working tree and create the Phase 1 commit. Nothing has been committed or pushed by this work.
+- Approve Phase 2 before starting the editor implementation.
+- Decide whether the Debian/package validation should remain in Phase 6/7.
 
 ## Update rules
 

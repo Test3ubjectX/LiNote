@@ -1,39 +1,184 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { createSampleDocument, projectDocument } from '../editor/model/document';
 
-describe('application shell', () => {
-  it('renders the Phase 0 validation harness', () => {
+function follows(first: HTMLElement, second: HTMLElement): boolean {
+  return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function installMatchMedia(initialDark: boolean) {
+  let listener: ((event: MediaQueryListEvent) => void) | null = null;
+  const query = {
+    matches: initialDark,
+    media: '(prefers-color-scheme: dark)',
+    onchange: null,
+    addEventListener: (_type: string, callback: (event: MediaQueryListEvent) => void) => {
+      listener = callback;
+    },
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: () => true,
+  } as unknown as MediaQueryList;
+
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => query),
+  );
+
+  return {
+    setDark(value: boolean) {
+      (query as unknown as { matches: boolean }).matches = value;
+      listener?.({ matches: value } as MediaQueryListEvent);
+    },
+  };
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.removeProperty('--accent');
+  document.documentElement.style.removeProperty('--accent-contrast');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('LiNote application shell', () => {
+  it('renders all major regions in the required order', () => {
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'LiNote' })).toBeInTheDocument();
-    expect(screen.getByTestId('app-shell')).toBeInTheDocument();
-    expect(screen.getByText(/foundation and technical validation/i)).toBeInTheDocument();
-    expect(screen.getByText(/browser preview/i)).toBeInTheDocument();
+    const tabBar = screen.getByTestId('tab-bar');
+    const menuBar = screen.getByTestId('menu-bar');
+    const toolbar = screen.getByTestId('formatting-toolbar');
+    const editor = screen.getByTestId('editor-workspace');
+    const statusBar = screen.getByTestId('status-bar');
+
+    expect(follows(tabBar, menuBar)).toBe(true);
+    expect(follows(menuBar, toolbar)).toBe(true);
+    expect(follows(toolbar, editor)).toBe(true);
+    expect(follows(editor, statusBar)).toBe(true);
+    expect(document.querySelector('aside')).toBeNull();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('switches modes, applies plain edits, and undoes them', async () => {
+  it('starts with representative tabs and a selected active tab', () => {
+    render(<App />);
+
+    expect(screen.getByRole('tablist', { name: 'Open notes' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Meeting notes, unsaved changes' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Unsaved changes');
+  });
+
+  it('selects, closes, and adds placeholder tabs without persistence', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: 'Switch to plain mode' }));
-    const editor = screen.getByTestId('plain-editor');
-    expect(editor).toHaveValue(projectDocument(createSampleDocument()));
+    await user.click(screen.getByRole('tab', { name: 'Ideas for later' }));
+    expect(screen.getByRole('tab', { name: 'Ideas for later' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Saved locally');
 
-    fireEvent.change(editor, { target: { value: 'A rewritten plain note' } });
-    await user.click(screen.getByRole('button', { name: 'Switch to rich mode' }));
+    await user.click(screen.getByLabelText('Close Ideas for later'));
+    expect(screen.queryByRole('tab', { name: 'Ideas for later' })).not.toBeInTheDocument();
 
-    expect(screen.getByTestId('rich-preview')).toHaveTextContent('A rewritten plain note');
-    expect(screen.getByTestId('mode-status')).toHaveTextContent(/reconciled/i);
+    await user.click(screen.getByRole('button', { name: 'New tab' }));
+    const newTab = screen.getByRole('tab', { name: 'Untitled note, unsaved changes' });
+    expect(newTab).toHaveAttribute('aria-selected', 'true');
 
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(screen.getByTestId('rich-preview')).toHaveTextContent('LiNote document model');
+    while (screen.queryAllByLabelText(/^Close /).length > 0) {
+      const firstClose = screen.queryAllByLabelText(/^Close /)[0];
+      if (!firstClose) break;
+      await user.click(firstClose);
+    }
+
+    expect(screen.getByText('No notes open')).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('No note open');
+
+    const editor = screen.getByTestId('editor-workspace');
+    await user.click(within(editor).getByRole('button', { name: 'New tab' }));
+    expect(screen.getByRole('tab', { name: /Untitled note/ })).toBeInTheDocument();
   });
 
-  it('disables database checks in a browser preview', () => {
+  it('adds a tab from the File menu', async () => {
+    const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Run CRUD check' })).toBeDisabled();
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^New tab/ }));
+
+    expect(screen.getByRole('tab', { name: /Untitled note/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('changes theme and accent, and restores the saved appearance', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    expect(screen.getByRole('dialog', { name: 'Appearance settings' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+
+    await user.click(screen.getByRole('radio', { name: 'Violet accent' }));
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#b79cff');
+    expect(window.localStorage.getItem('linote.appearance.v1')).toContain('"mode":"dark"');
+
+    unmount();
+    render(<App />);
+
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#b79cff');
+  });
+
+  it('follows system theme changes while in system mode', async () => {
+    const media = installMatchMedia(false);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('radio', { name: 'System' }));
+
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    act(() => media.setDark(true));
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+  });
+
+  it('closes appearance settings with Escape', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const trigger = screen.getByRole('button', { name: 'Appearance' });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Appearance settings' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: 'Appearance settings' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('supports a custom accent colour', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    const colourInput = screen.getByLabelText('Custom accent colour');
+    expect(colourInput).toHaveValue('#2563eb');
+
+    fireEvent.change(colourInput, { target: { value: '#00aa66' } });
+
+    expect(screen.getByRole('radio', { name: 'Custom accent' })).toBeChecked();
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#00aa66');
   });
 });

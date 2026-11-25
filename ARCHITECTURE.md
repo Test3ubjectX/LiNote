@@ -2,34 +2,54 @@
 
 ## Status and intent
 
-Phase 0 implemented and validated the foundation described here on Fedora Linux 44 (x86_64). The architecture is no longer only a proposal, but it deliberately covers just the shell, the typed bridge, the SQLite store, and an isolated document-model prototype. Tabs, the production editor UI, session persistence, and filing workflows remain Phase 2–4 work. Decisions and their status live in [DECISIONS.md](DECISIONS.md).
+Phase 0 implemented and validated the foundation on Fedora Linux 44 (x86_64). Phase 1 adds the design system and complete application shell as a visual interface. The rich-text editor and document lifecycle do not exist yet; the shell's tabs, menus, toolbar, and statistics are presentation state only. Decisions and their status live in [DECISIONS.md](DECISIONS.md).
 
 ## System shape
 
 ```text
-React shell (src/app)
-  ├─ Typed backend wrapper (src/lib/backend.ts)
-  │    └─ Tauri commands (src-tauri/src/lib.rs)
-  │         ├─ App metadata (name, version, schema version, database path)
-  │         └─ SQLite store (crates/linote-store)
-  │              └─ linote.db in the Tauri app-data directory
-  └─ Editor model (src/editor)
-       ├─ ProseMirror schema (rich canonical document)
-       ├─ Plain-text projection and reconciliation
-       ├─ .linote JSON envelope codec
-       └─ Undo/redo through ProseMirror history
+React root (src/main.tsx, src/Root.tsx)
+  ├─ #/prototype (lazy) ── Phase 0 validation harness
+  │                           ├─ document model demo
+  │                           ├─ SQLite round-trip demo
+  │                           └─ typed backend status
+  └─ Application shell (src/ui)
+       ├─ ThemeProvider / appearance settings service
+       ├─ TabBar → TabItem
+       ├─ MenuBar → MenuDropdown → ThemeSelector
+       ├─ FormattingToolbar → ToolbarButton / ColourPicker
+       ├─ EditorWorkspace (placeholder, role=tabpanel)
+       └─ StatusBar
+            └─ typed backend wrapper (src/lib/backend.ts)
+                 └─ Tauri commands → linote-store → linote.db
+
+Editor model (src/editor)
+  ├─ ProseMirror schema, projection, reconciliation, .linote codec
+  └─ editing state and history
 ```
 
-The frontend owns rendering, transient interaction state, and the editor document model. Rust owns the database, application data directory, and future filesystem/platform integration. The frontend never receives SQL, filesystem paths to open, or unrestricted commands; every command is typed and validated in Rust or in the store.
+The frontend owns rendering, transient UI state, appearance preferences, and the editor document model. Rust owns the database, application data directory, and future filesystem/platform integration. The frontend never receives SQL, filesystem paths to open, or unrestricted commands.
 
-## Implemented boundaries
+## Application shell architecture
 
-- **UI shell (`src/app`):** One window, a compact status/summary header, and a Phase 0 validation harness. It is intentionally not the final tabbed LiNote interface. It uses system UI fonts and light/dark theme tokens from `prefers-color-scheme`.
-- **Backend bridge (`src/lib/backend.ts`):** The only module that calls Tauri `invoke`. Components call named functions, so command names and payload shapes stay in one place. Browser preview is detected explicitly and reported to the user instead of faking success.
-- **Tauri command surface (`src-tauri/src/lib.rs`):** `app_info`, `create_validation_record`, `get_validation_record`, `update_validation_record`, `delete_validation_record`, and `count_validation_records`. The capability allowlist contains only `core:default`; no shell, filesystem, or SQL command is exposed. The CSP restricts scripts/styles to the app and permits only IPC plus the Vite dev websocket.
-- **SQLite store (`crates/linote-store`):** Owns the `rusqlite` connection, applies migrations through `PRAGMA user_version`, enables foreign keys, WAL, a busy timeout, and normal synchronous mode, validates label/value bounds, and returns typed records. The database file is created in the app-data directory with `0600`; the directory is `0700` on Unix.
-- **Editing state (`src/editor/editingState.ts`):** Creates a ProseMirror `EditorState` with the history plugin and replaces the whole document in a single transaction, so a plain-mode reconciliation is one undoable step.
-- **Editor model (`src/editor/model`):** Schema, projection, reconciliation, and `.linote` codec. It has no React dependency and is tested directly with Vitest.
+- **`ApplicationShell`** composes the five fixed regions and owns the minimum cross-region state: placeholder tabs from `usePlaceholderTabs` and whether the appearance popover is open. It does not own editor or document data.
+- **`TabBar` / `TabItem`** render representative notes and support selection, close, new-tab, unsaved indicators, horizontal overflow, and roving tab keyboard navigation. Closing/adding changes array state only; there is no persistence or document creation. The component shape leaves room for drag/reorder, context menus, and middle-click close later.
+- **`MenuBar` / `MenuDropdown`** implement the top-level File/Edit/View/Format/Help menus, disabled planned commands, roving focus, arrow navigation, Escape/outside-click dismissal, and the single enabled View action that opens appearance settings.
+- **`FormattingToolbar`** is a visual control surface with grouped marks, colour swatches, selects, list/link/alignment toggles, and a `Preview` badge. Its pressed state is local to the toolbar and never claims to edit a document.
+- **`EditorWorkspace`** occupies all remaining height, uses the editor surface token, and renders an honest empty state. It is a `tabpanel` labelled by the active tab. Phase 2 replaces only its inner surface with the real editor.
+- **`StatusBar`** renders placeholder line/column, word/character counts, encoding, zoom, and a save state derived from the current tab's visual `unsaved` flag. It performs no document statistics.
+- **Reusable primitives:** `IconButton` (label + tooltip + size), `ToolbarButton`, `ColourPicker`, and `Separator`. They keep accessible naming and hit-area rules in one place.
+
+State deliberately stays local: no global store, no context for tabs, and no premature document service. The appearance context is the only global context because theme and accent cross every component.
+
+## Theme architecture
+
+- `appearanceSettings.ts` holds the data model, defaults, validation, preset accents, contrast calculation, and a `SettingsStorage` adapter. It is the only module that knows the persistence key (`linote.appearance.v1`) and currently uses `localStorage`, with an in-memory fallback.
+- `ThemeProvider` loads preferences once, resolves `system` against `matchMedia('(prefers-color-scheme: dark)')`, subscribes to system changes, applies `data-theme` plus accent custom properties to `document.documentElement`, and saves non-critical preferences.
+- `ThemeSelector` is a dialog popover with native radio groups for theme and accent, plus a custom colour input. It owns no persistence and calls the context setters.
+- CSS tokens in `src/ui/styles/tokens.css` define light and dark palettes. Components use semantic variables only, so a theme switch does not require component changes.
+- Accent contrast is computed with WCAG relative luminance; presets have separate light/dark values so accent text stays readable.
+
+This service is intentionally small and replaceable. Phase 4 can move its storage implementation to the Rust/SQLite settings table without changing `ThemeProvider` or any component.
 
 ## Document model and mode semantics
 
@@ -80,7 +100,7 @@ These are different operations and must not be conflated:
 - **TXT export:** plain text only; formatting is inherently lost.
 - **Markdown export:** a defined subset; unsupported marks/nodes cannot be represented. Lossy export must be disclosed and must never silently overwrite the only rich source.
 
-No file-save or export UI exists in Phase 0; those semantics remain Phase 4 work.
+No file-save or export UI exists; those semantics remain Phase 4 work.
 
 ## Phase 0 validation schema
 
@@ -110,26 +130,33 @@ Do not store a plain-text projection as authoritative content. Document JSON wil
 ## Actual project structure
 
 ```text
-src/                     React shell, validation harness, typed backend wrapper
+src/app/                 Application entry wrapper and shell tests
+src/ui/components/       Shell regions and reusable controls
+src/ui/menus/            Menu definitions and enabled/disabled policy
+src/ui/styles/           Tokens, base reset, shell and control styles
+src/ui/theme/            Appearance settings service, provider, selector
+src/ui/workspace/        In-memory placeholder tabs
+src/dev/                 Phase 0 validation harness at #/prototype
 src/editor/model/        Schema, alignment, projection/reconciliation, .linote codec
 src/editor/editingState.ts  Editor state and undo/redo
+src/lib/backend.ts       Typed wrapper around the Tauri command surface
 src-tauri/               Tauri 2 shell, commands, capabilities, icons
-src-tauri/src/lib.rs     Typed command layer and application setup
 crates/linote-store/     SQLite store, migrations, CRUD tests
-tests/e2e/               Playwright browser smoke tests
+tests/e2e/               Playwright browser tests for the shell and prototype
+docs/screenshots/        Verified interface screenshots
 ```
 
 Keep editor schema and mode mapping independent of React components; keep SQL and filesystem work in Rust; keep format codecs separate from the database.
 
 ## Testing architecture and boundaries
 
-- **Vitest + Testing Library:** projection/reconciliation cases, alignment, serialization validation, undo/redo, command-wrapper arguments, and React shell behavior. `jsdom` supplies the DOM.
-- **Cargo tests:** store CRUD, input validation, migration idempotence, schema downgrade rejection, and file persistence across reopen. `rusqlite` is built with the `bundled` feature, so these tests do not need a system SQLite development package.
-- **Playwright:** runs the Vite production preview in Chromium and exercises mode switching, reconciliation, undo, and the browser fallback. It does not launch the native window; Tauri E2E requires `tauri-driver`/WebKitWebDriver and is deferred.
-- **Manual smoke:** the release binary is launched on the current desktop session to prove the window and database initialization work.
+- **Vitest + Testing Library:** design-system and appearance settings, theme resolution/system changes, tabs, menus, toolbar states, status bar, shell ordering, persistence, and the preserved Phase 0 prototype. `jsdom` supplies the DOM.
+- **Cargo tests:** store CRUD, input validation, migration idempotence, schema downgrade rejection, and file persistence across reopen. `rusqlite` is built with the `bundled` feature.
+- **Playwright:** runs the Vite production preview in Chromium: region order, menu dismissal, theme/accent persistence, narrow layout, and the prototype route. It does not launch the native window; Tauri E2E requires `tauri-driver`/WebKitWebDriver and is deferred.
+- **Manual smoke:** the release binary was launched on Fedora 44 and its active window was captured and inspected in the light theme. Dark and narrow layouts were inspected in the Chromium preview.
 
 ## Operational concerns
 
-Autosave should be debounced for responsiveness but flushed at mode changes, tab close, app shutdown, and before file export. Persistence failures must be visible and recoverable; do not mark a note clean until a successful commit. On database corruption, preserve the database for recovery and offer a safe recovery path instead of silently replacing it. Logs must exclude note text, filenames where avoidable, and secrets.
+Autosave should be debounced for responsiveness but flushed at mode changes, tab close, app shutdown, and before file export. Persistence failures must be visible and recoverable; do not mark a note clean until a successful commit. On database corruption, preserve the database for recovery and offer a safe recovery path instead of silently replacing it. Logs must exclude note text, filenames where avoidable, and secrets; see [LOGGING.md](LOGGING.md).
 
-The SQLite path uses WAL and a five-second busy timeout. Phase 3 must add transactions around multi-row session updates and recovery tests for interrupted writes. The app performs no network calls in Phase 0.
+The SQLite path uses WAL and a five-second busy timeout. Phase 3 must add transactions around multi-row session updates and recovery tests for interrupted writes. The Phase 1 shell makes no network calls. Appearance preferences are the only persisted frontend state and contain no note content.

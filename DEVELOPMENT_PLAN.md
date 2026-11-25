@@ -1,6 +1,6 @@
 # Development Plan
 
-This roadmap turns the agreed product brief into gated, testable work. Phase 0 has established the repository, quality gates, and a validated technical foundation; Phase 1 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
+This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivers the design system and application shell. Phase 2 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Delivery principles
 
@@ -31,13 +31,29 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 h
 - **`.linote`:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 1`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. Automated migration is deferred to Phase 3/4.
 - **Commands and budgets:** Web, Rust, and end-to-end commands are recorded in [README.md](README.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Numeric startup/memory/autosave budgets are not yet set; they belong to Phase 6 profiling and must be agreed before release.
 
-## Phase 1 — Repository foundation
+## Phase 1 — Design system and main application interface
 
-**Status:** Not started. Phase 0 already created the workspace, pinned `rust-toolchain.toml`, lockfiles, the secure capability baseline, the database access layer, a migration runner, test fixtures, and developer setup; Phase 1 should focus on CI, the formal dependency/toolchain policy, logging policy, and reproducible-checkout verification rather than repeating that work.
+**Status:** Complete (2026-11-25). Phase numbering reflects this brief: the repository-foundation leftovers from the original plan are completed here rather than kept as a separate phase (D-019). See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for command-level evidence.
 
-**Work:** Add CI for Rust and frontend quality gates, document the pinned toolchain/dependency policy, define the logging policy, verify the capability baseline and migration runner under CI, and prove fresh-checkout setup instructions.
+**Work completed:**
 
-**Acceptance criteria:** Fresh checkout instructions work; formatting, lint, typecheck, unit tests, dependency/license review, and a minimal build run in CI; no secrets or note content appear in logs; schema migration is tested from an empty database.
+- Added the token-based design system: light/dark palettes, semantic colours, spacing, radii, typography, control sizes, motion, focus, and layering tokens.
+- Built the fixed shell: tab bar, menu bar with accessible dropdowns, compact formatting toolbar, editor workspace placeholder, and status bar. No sidebar or permanent panels.
+- Implemented light, dark, and follow-system themes with live OS preference changes; added preset and custom accent colours, WCAG contrast selection, and persistence behind the `appearanceSettings` service.
+- Added reusable components (`IconButton`, `ToolbarButton`, `ColourPicker`, `Separator`) and a consistent Lucide icon system.
+- Preserved the Phase 0 validation harness at the lazy `#/prototype` route with its own scoped styles.
+- Added GitHub Actions CI for frontend and Rust gates; documented the dependency and logging policies; reviewed the Tauri capability baseline; verified a clean-copy install, full web verification, and Cargo tests.
+- Added component/integration tests and extended Playwright for the shell, menus, themes, narrow layout, and prototype regression.
+
+**Acceptance evidence:**
+
+- **Layout:** Tab bar → menu bar → formatting toolbar → editor → status bar is asserted in component and Playwright tests. No sidebar exists; the editor occupies the remaining height; narrow (640×480) layout keeps the page at viewport width and scrolls the toolbar internally.
+- **Design system:** Tokens are centralised in `src/ui/styles/tokens.css`; light, dark, system, and accent choices are implemented and tested; typography, spacing, corners, icon style, and control states are consistent.
+- **Components:** Tabs, menus, dropdowns, toolbar, editor placeholder, status bar, and the appearance selector are implemented with typed props and no business logic in presentation components.
+- **Accessibility:** Icon-only controls have labels and tooltips; menus use menubar/menu/menuitem semantics with keyboard navigation and Escape focus return; tabs use tablist/tab semantics, roving tabindex, and arrow/Home/End navigation; focus is always visible; disabled items are not colour-only.
+- **Foundation:** `.github/workflows/ci.yml` runs the required web and Rust gates; [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md) and [LOGGING.md](LOGGING.md) are written; a clean-copy `npm ci` + `verify:web` + `cargo test --workspace --locked` passed; the capability allowlist remains `core:default`.
+- **Quality:** TypeScript, ESLint, Prettier, 90 Vitest tests, 7 Playwright tests, Rust formatting, Clippy, Cargo tests, production frontend build, and the Tauri release build all pass. The native window was launched and visually inspected.
+- **Documentation:** Design guidelines, architecture, decisions, plan, status, changelog, README, and security notes are updated.
 
 ## Phase 2 — Core editor and document model
 

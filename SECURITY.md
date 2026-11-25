@@ -10,15 +10,19 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Phase 0 implementation status
+## Implemented controls (Phases 0–1)
 
-The foundation implements a narrow subset of these controls and must not be treated as a release-ready security review:
+The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
-- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, or SQL command.
+- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phase 1 added no permissions.
 - The window CSP restricts scripts/styles to the app and permits IPC plus the Vite dev websocket only.
 - Frontend IPC goes through one typed wrapper. Commands accept typed values, never SQL or arbitrary paths, and validate label/value bounds in the store.
 - SQLite uses parameterized statements, WAL, foreign keys, a busy timeout, and `PRAGMA user_version` migrations. A newer schema is rejected. The database lives in the Tauri app-data directory with directory mode `0700` and database file mode `0600` on Unix.
-- The Phase 0 app makes no network calls and logs no note content. The validation harness renders note-model HTML with escaping and drops unsafe link protocols (`javascript:` etc.).
+- The Phase 0 harness renders note-model HTML with escaping and drops unsafe link protocols (`javascript:` etc.).
+- The Phase 1 interface makes no network calls and stores no note content. Its only persisted frontend state is the appearance preference (`mode`, `accent`, `customAccent`) under `linote.appearance.v1`; it contains no note text, paths, or identifiers.
+- Icon-only controls require an accessible label and tooltip; the shared control components enforce this. Menus and tabs use explicit ARIA state and keyboard handling.
+- `lucide-react` was reviewed under the dependency policy: one tree-shaken icon library, no runtime network behaviour, no telemetry, ISC licence.
+- CI uses read-only repository permissions and no secrets. The workflow has not yet run on GitHub because no remote is configured.
 - `npm audit --audit-level=high` reported 0 vulnerabilities on 2026-11-25. Rust dependency auditing (`cargo audit`/`cargo deny`), license review, fuzzing, and native-window authorization tests are not yet run; they remain Phase 6 work.
 
 ## Required controls
@@ -40,6 +44,7 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 ## Verification plan
 
 - Unit and property tests for serializers, parsers, plain projection/reconciliation, path validation, SQL repository, migration, and close/Undo lifecycle.
+- Component tests for theme resolution, appearance persistence, menu/tab semantics, and disabled-state honesty; Playwright checks the shell and prototype in Chromium.
 - Fuzz malformed `.linote`, Markdown, and large text inputs; test resource limits and recovery.
 - Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
 - Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.

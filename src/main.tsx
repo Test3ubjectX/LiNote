@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './app/App';
-import './app/styles.css';
+import { Root } from './Root';
+import './ui/styles/tokens.css';
+import './ui/styles/base.css';
 
 const container = document.getElementById('root');
 if (!container) {
@@ -10,6 +11,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );

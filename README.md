@@ -2,7 +2,7 @@
 
 LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. It is designed around a simple tabbed workflow, automatic local persistence, and optional rich-text formatting without growing into a full word processor.
 
-> **Project status: Phase 0 complete — foundation and technical validation.** The repository now contains a working Tauri 2 + React + Rust application, a validated SQLite path, and a tested rich/plain document-model prototype. It is not a released application and the final editor UI does not exist yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Project status: Phase 1 complete — design system and application shell.** The repository contains a working Tauri 2 + React + Rust application with a polished, themeable main interface, a validated SQLite path, and a tested rich/plain document-model prototype. The editor itself is still a Phase 2 deliverable, and no release exists. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Product scope
 
@@ -26,11 +26,26 @@ Phase 0 validated the proposed stack on Fedora Linux 44 (x86_64):
 | Frontend tooling | Vite | 8.3.8 |
 | Document model | ProseMirror | `prosemirror-model` 1.25.13 |
 | Local database | SQLite via `rusqlite` (`bundled`) | 0.43.0 / SQLite 3.51.2 |
+| Icons | Lucide React | 1.80.0 |
 | Unit tests | Vitest + Testing Library | 5.1.1 |
 | Browser smoke tests | Playwright | 1.65.1 |
 | Backend tests | Cargo test | Rust 1.100.0 |
 
 Tiptap is still the intended editor UI layer in Phase 2; Phase 0 validated the underlying ProseMirror document schema and transactions directly. Decisions and consequences are recorded in [DECISIONS.md](DECISIONS.md).
+
+## Interface preview
+
+![LiNote light theme in the native Tauri window](docs/screenshots/linote-light-native.png)
+
+*Native Tauri window on Fedora 44, light theme. The editor surface is a Phase 1 placeholder.*
+
+![LiNote dark theme with a violet accent](docs/screenshots/linote-dark-preview.png)
+
+*Dark theme with the violet accent, captured from the Chromium preview; the same UI renders in WebKitGTK.*
+
+![LiNote at 640×480](docs/screenshots/linote-narrow-preview.png)
+
+*Narrow 640×480 layout: tabs, menus, and status bar remain visible; the toolbar scrolls horizontally.*
 
 ## Documentation index
 
@@ -42,6 +57,8 @@ Tiptap is still the intended editor UI layer in Phase 2; Phase 0 validated the u
 - [DECISIONS.md](DECISIONS.md) — accepted decisions and provisional choices.
 - [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) — current phase and evidence.
 - [CHANGELOG.md](CHANGELOG.md) — release history (currently empty/unreleased).
+- [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md) — package manager, lockfile, update, and audit rules.
+- [LOGGING.md](LOGGING.md) — privacy-preserving frontend and backend logging rules.
 
 ## Developer setup
 
@@ -74,7 +91,7 @@ npm install
 npm run tauri:dev        # desktop window with Vite hot reload
 ```
 
-The browser-only frontend preview (`npm run dev`) runs too, but the Rust commands and SQLite check are unavailable there; the UI says so explicitly.
+The browser-only frontend preview (`npm run dev`) shows the shell, but Rust commands and the SQLite check are unavailable there; the UI says so explicitly. The Phase 0 validation harness remains available at `http://localhost:1420/#/prototype` (or `/#/prototype` from the Tauri dev server).
 
 ### Build and test
 
@@ -82,7 +99,7 @@ The browser-only frontend preview (`npm run dev`) runs too, but the Rust command
 npm run typecheck        # strict TypeScript
 npm run lint             # ESLint
 npm run format:check     # Prettier
-npm run test:run         # Vitest (document model, IPC wrapper, React shell)
+npm run test:run         # Vitest (shell, themes, tabs, menus, model, IPC wrapper)
 npm run build            # production frontend bundle
 npm run test:e2e         # Playwright smoke tests against the Vite preview
 npm run verify:web       # typecheck + lint + format + unit tests + build
@@ -95,7 +112,7 @@ npm run verify:rust      # all three Rust gates
 npm run tauri:build -- --no-bundle   # production desktop binary (no packages yet)
 ```
 
-`npm run verify` runs the web and Rust gates together. Playwright does not launch the native Tauri window in Phase 0; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the test-boundary rationale.
+`npm run verify` runs the web and Rust gates together. A GitHub Actions workflow (`.github/workflows/ci.yml`) runs the same web and Rust gates; it requires the GitHub remote to be configured before it can run. Playwright does not launch the native Tauri window (D-017); see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the test-boundary rationale.
 
 ### Local data
 
@@ -110,13 +127,20 @@ The directory is created with mode `0700` and the database file with `0600` on U
 ## Project layout
 
 ```text
-src/                    React application shell and Phase 0 validation harness
+src/app/                Application entry wrapper and integration tests
+src/ui/components/      Shell regions and reusable controls
+src/ui/menus/           Menu definitions and enabled/disabled policy
+src/ui/styles/          Design tokens, base reset, shell and control styles
+src/ui/theme/           Appearance service, provider, selector
+src/ui/workspace/       In-memory placeholder tabs
+src/dev/                Phase 0 validation harness at #/prototype
 src/editor/model/       ProseMirror schema, plain projection, reconciliation, .linote codec
 src/editor/editingState.ts  Editing state plus undo/redo helpers
 src/lib/backend.ts      Typed wrapper around the Tauri command surface
 src-tauri/              Tauri shell, capabilities, and typed commands
 crates/linote-store/    SQLite store with versioned migrations and CRUD tests
-tests/e2e/              Playwright browser smoke tests
+tests/e2e/              Playwright browser tests for the shell and prototype
+docs/screenshots/       Verified interface screenshots
 ```
 
 ## Editor model limitation

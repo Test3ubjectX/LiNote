@@ -4,7 +4,24 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
-### Added
+### Added — Phase 1 interface
+
+- Complete application shell: top tab bar, File/Edit/View/Format/Help menu bar, compact formatting toolbar, central editor workspace, and bottom status bar with no sidebar.
+- Centralised design-token system with light, dark, and follow-system themes, five preset accent colours, a custom accent colour, and persisted appearance preferences.
+- Reusable shell components: tabs, menu dropdowns, toolbar controls, colour pickers, icon buttons, separators, appearance selector, editor placeholder, and status bar.
+- Accessible keyboard behaviour for tab traversal, menu opening/arrow navigation/Escape, and appearance settings, with visible focus and labelled icon controls.
+- Lazy developer route at `#/prototype` preserving the Phase 0 document/SQLite validation harness outside the production shell.
+- GitHub Actions CI for frontend and Rust quality gates, plus written dependency and logging policies.
+- Verified interface screenshots in `docs/screenshots/`.
+
+### Validated — Phase 1
+
+- TypeScript, ESLint, Prettier, 90 Vitest tests, 7 Playwright tests, Rust formatting, Clippy, Cargo tests, frontend and Tauri release builds all pass.
+- Clean-checkout `npm ci`, full web verification, and `cargo test --workspace --locked` pass in a temporary copy.
+- The native Tauri window was launched and inspected in the light theme; dark and narrow layouts were inspected in the Chromium preview.
+- The Tauri capability baseline remains `core:default`; Phase 1 adds no filesystem, shell, network, or process permissions.
+
+### Added — Phase 0 foundation
 
 - Initial Tauri 2 desktop foundation: React 19 + strict TypeScript + Vite frontend, Rust backend, single application window, and a Phase 0 validation harness.
 - Typed Tauri command bridge for application information and SQLite validation records; the capability allowlist contains only `core:default`.
@@ -14,16 +31,9 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 - Strict quality gates: ESLint, Prettier, Vitest + Testing Library, Playwright browser smoke tests, `cargo fmt`, Clippy, and `cargo test`.
 - Developer documentation for Fedora 44 setup, scripts, test boundaries, and known editor-model limitations.
 
-### Validated
-
-- Release binary builds and launches on Fedora Linux 44 (x86_64) with WebKitGTK 4.1.
-- The application creates its local database with schema version 1 and `0700`/`0600` permissions.
-- Frontend/backend communication and the rich → plain → rich prototype work in the running desktop window.
-- All Phase 0 quality gates pass; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact commands and results.
-
 ### Deferred
 
-- Debian clean-install validation, AppImage/RPM/DEB packaging, numeric performance budgets, native-window E2E automation, and `.linote` migrations. See D-018 and the Phase 1–7 plan.
+- Debian clean-install validation, AppImage/RPM/DEB packaging, numeric performance budgets, native-window E2E automation, `.linote` migrations, and migration of appearance preferences into SQLite. See D-018 and the Phase 2–7 plan.
 
 ## [0.1.0] — Unreleased
 

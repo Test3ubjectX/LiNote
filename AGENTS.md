@@ -1,6 +1,6 @@
 # Agent Instructions
 
-These instructions apply to all work in the LiNote repository. Read [README.md](README.md), [DECISIONS.md](DECISIONS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md), and [SECURITY.md](SECURITY.md) before implementing features. Use [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for phase gates and update [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) when work changes project state.
+These instructions apply to all work in the LiNote repository. Read [README.md](README.md), [DECISIONS.md](DECISIONS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md), [SECURITY.md](SECURITY.md), [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md), and [LOGGING.md](LOGGING.md) before implementing features. Use [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for phase gates and update [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) when work changes project state.
 
 ## Product constraints
 
@@ -15,7 +15,7 @@ These instructions apply to all work in the LiNote repository. Read [README.md](
 
 ## Engineering practices
 
-- Treat the proposed stack (Tauri 2, Rust, React, TypeScript, Vite, Tiptap/ProseMirror, SQLite) as provisional until Phase 0 validates platform support, licensing, packaging, accessibility, security, and performance. Record changes in [DECISIONS.md](DECISIONS.md).
+- The stack (Tauri 2, Rust, React, TypeScript, Vite, ProseMirror/Tiptap, SQLite) was validated through Phase 0; treat further architectural changes as ADRs in [DECISIONS.md](DECISIONS.md). Follow the token-based design system and accessibility rules in [DESIGN_GUIDELINES.md](DESIGN_GUIDELINES.md).
 - Keep UI, editor/domain logic, persistence, OS integration, and packaging behind clear interfaces. Prefer small modules and explicit types over broad abstractions.
 - Use readable names and comments to explain non-obvious decisions and invariants. Do not add comments that merely restate code.
 - Validate all inputs at trust boundaries, use parameterized database access, minimize Tauri capabilities, and keep frontend content out of privileged contexts.
