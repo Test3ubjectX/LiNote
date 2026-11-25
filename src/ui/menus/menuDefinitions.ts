@@ -22,6 +22,11 @@ export interface MenuDefinition {
 
 interface MenuFactoryOptions {
   readonly onNewTab: () => void;
+  readonly onOpen: () => void;
+  readonly onSave: () => void;
+  readonly onSaveAs: () => void;
+  readonly onImport: () => void;
+  readonly hasActiveNote: boolean;
   readonly onOpenAppearance: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -64,6 +69,11 @@ function separator(id: string): MenuSeparatorDefinition {
  */
 export function createMenuDefinitions({
   onNewTab,
+  onOpen,
+  onSave,
+  onSaveAs,
+  onImport,
+  hasActiveNote,
   onOpenAppearance,
   onUndo,
   onRedo,
@@ -87,15 +97,19 @@ export function createMenuDefinitions({
           onSelect: onNewTab,
         },
         separator('file-separator-1'),
-        disabledItem('file-open', 'Open…', 'Ctrl+O'),
-        disabledItem('file-save', 'Save', 'Ctrl+S'),
-        disabledItem('file-save-as', 'Save as…', 'Ctrl+Shift+S'),
+        actionItem('file-open', 'Open…', onOpen, { shortcut: 'Ctrl+O' }),
+        actionItem('file-save', 'Save', onSave, {
+          shortcut: 'Ctrl+S',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('file-save-as', 'Save as…', onSaveAs, {
+          shortcut: 'Ctrl+Shift+S',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('file-import', 'Import…', onImport),
         separator('file-separator-2'),
-        disabledItem('file-recent', 'Recent documents'),
-        separator('file-separator-3'),
         disabledItem('file-print', 'Print…', 'Ctrl+P'),
-        disabledItem('file-export', 'Export…'),
-        separator('file-separator-4'),
+        separator('file-separator-3'),
         disabledItem('file-exit', 'Exit'),
       ],
     },

@@ -10,14 +10,29 @@ import {
 } from '../../editor/model/document';
 import { createDocumentEditorState } from '../../editor/editorState';
 import {
+  codecForFormat,
+  displayFileName,
+  ensureFileExtension,
+  fileFormatFromPath,
+  suggestedFileName,
+  titleFromFileName,
+} from '../../editor/formats';
+import type { FileFormat } from '../../editor/formats';
+import {
   lineColumnAtPosition,
   lineColumnToOffset,
   offsetToLineColumn,
   positionAtLineColumn,
 } from '../../editor/statistics';
+import { getFileService } from '../../lib/files';
+import { declineFileInteractions } from '../../lib/files/interactions';
+import type { FileInteractions } from '../../lib/files/interactions';
+import type { FileMetadata, FileService, WriteExpectation } from '../../lib/files/types';
 import type { WorkspaceRepository } from '../../lib/persistence/repository';
 import type {
   EditingMode,
+  ExternalFileAssociation,
+  NoteRecord,
   PendingCloseRecord,
   ViewState,
   WorkspaceTabRecord,
@@ -30,6 +45,12 @@ import {
 } from './config';
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
+
+/** External file association plus the revision and time it was last saved. */
+export interface SessionExternalFile extends ExternalFileAssociation {
+  readonly savedAtMs: number;
+  readonly savedRevision: number;
+}
 
 export interface EditorSession {
   readonly state: EditorState;
@@ -46,6 +67,9 @@ export interface EditorSession {
   readonly viewDirty: boolean;
   readonly saveStatus: SaveStatus;
   readonly saveError?: string;
+  readonly external: SessionExternalFile | null;
+  /** True when the external file does not reflect the current canonical document. */
+  readonly externalDirty: boolean;
 }
 
 export interface WorkspaceTab {
@@ -64,6 +88,8 @@ export interface ControllerSnapshot {
   readonly closeRetentionMs: number;
   readonly recoveryWarnings: readonly string[];
   readonly lastError: string | null;
+  /** Non-fatal import notice (for example code blocks kept as plain text). */
+  readonly notice: string | null;
 }
 
 export interface ModeSwitchResult {
@@ -94,7 +120,60 @@ function emptySnapshot(): ControllerSnapshot {
     closeRetentionMs: FALLBACK_CLOSE_RETENTION_MS,
     recoveryWarnings: [],
     lastError: null,
+    notice: null,
   };
+}
+
+function externalFromNote(note: NoteRecord): SessionExternalFile | null {
+  if (
+    !note.externalPath ||
+    !note.externalFormat ||
+    !note.externalFingerprint ||
+    note.externalMtimeMs === null ||
+    note.externalSizeBytes === null ||
+    note.externalSavedAtMs === null ||
+    note.externalSavedRevision === null
+  ) {
+    return null;
+  }
+  return {
+    path: note.externalPath,
+    format: note.externalFormat,
+    fingerprint: note.externalFingerprint,
+    mtimeMs: note.externalMtimeMs,
+    sizeBytes: note.externalSizeBytes,
+    savedAtMs: note.externalSavedAtMs,
+    savedRevision: note.externalSavedRevision,
+  };
+}
+
+/** Keeps a filename title inside the store's 200-byte title limit. */
+function boundedExternalTitle(name: string): string {
+  const encoder = new TextEncoder();
+  const cleaned = [...name]
+    .map((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      return code < 0x20 || code === 0x7f ? ' ' : character;
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+  let bounded = '';
+  for (const character of cleaned) {
+    if (encoder.encode(bounded + character).length > 200) break;
+    bounded += character;
+  }
+  return bounded || 'Document';
+}
+
+function noticeFromWarnings(warnings: readonly string[]): string | null {
+  return warnings.length > 0 ? warnings.join(' ') : null;
+}
+
+function externalDirtyFor(session: EditorSession, dirty: boolean): boolean {
+  return (
+    session.external !== null && (dirty || session.external.savedRevision !== session.revision)
+  );
 }
 
 function viewForSession(session: EditorSession): ViewState {
@@ -142,6 +221,7 @@ function createSessionFromRecord(record: WorkspaceTabRecord, zoom = 100): Editor
     }
   }
 
+  const external = externalFromNote(record.note);
   return {
     state,
     baseline: document,
@@ -156,6 +236,8 @@ function createSessionFromRecord(record: WorkspaceTabRecord, zoom = 100): Editor
     scrollTop: Number.isFinite(record.scrollTop) ? Math.max(0, record.scrollTop) : 0,
     viewDirty: false,
     saveStatus: 'saved',
+    external,
+    externalDirty: external !== null && external.savedRevision !== record.note.revision,
   };
 }
 
@@ -173,6 +255,7 @@ export class WorkspaceController {
   private loadingError: string | null = null;
   private recoveryWarnings: string[] = [];
   private lastError: string | null = null;
+  private notice: string | null = null;
   private snapshot: ControllerSnapshot = emptySnapshot();
   private readonly listeners = new Set<() => void>();
   private readonly saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -183,7 +266,11 @@ export class WorkspaceController {
   private started = false;
   private disposed = false;
 
-  constructor(private readonly repository: WorkspaceRepository) {}
+  constructor(
+    private readonly repository: WorkspaceRepository,
+    private readonly fileService: FileService = getFileService(),
+    private readonly interactions: FileInteractions = declineFileInteractions,
+  ) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -233,6 +320,7 @@ export class WorkspaceController {
       closeRetentionMs: this.closeRetentionMs,
       recoveryWarnings: this.recoveryWarnings,
       lastError: this.lastError,
+      notice: this.notice,
     };
     for (const listener of this.listeners) listener();
   }
@@ -279,7 +367,9 @@ export class WorkspaceController {
         try {
           tabs.push({
             id: record.noteId,
-            title: record.note.title,
+            title: record.note.externalPath
+              ? boundedExternalTitle(displayFileName(record.note.externalPath))
+              : record.note.title,
             session: createSessionFromRecord(record),
           });
           validIds.push(record.noteId);
@@ -398,6 +488,8 @@ export class WorkspaceController {
         scrollTop: 0,
         viewDirty: false,
         saveStatus: 'saved',
+        external: null,
+        externalDirty: false,
       };
       const tab: WorkspaceTab = {
         id: created.note.id,
@@ -414,6 +506,401 @@ export class WorkspaceController {
       this.emit();
       return false;
     }
+  }
+
+  // ----- External TXT/Markdown files -----
+
+  openFile = (): Promise<boolean> => this.enqueue(() => this.openFileNow());
+
+  importFile = (): Promise<boolean> => this.enqueue(() => this.importFileNow());
+
+  saveActiveTab = (saveAs = false): Promise<boolean> =>
+    this.enqueue(() => this.saveTabNow(this.activeTabId, saveAs));
+
+  private reportError(error: unknown, fallback: string): void {
+    this.setError(error instanceof Error ? error.message : fallback);
+    this.emit();
+  }
+
+  private addCreatedTab(
+    created: { note: NoteRecord; activeNoteId: string },
+    session: EditorSession,
+    warnings: readonly string[],
+  ): void {
+    this.tabs = [
+      ...this.tabs,
+      {
+        id: created.note.id,
+        title: created.note.externalPath
+          ? boundedExternalTitle(displayFileName(created.note.externalPath))
+          : created.note.title,
+        session,
+      },
+    ];
+    this.activeTabId = created.activeNoteId;
+    this.notice = noticeFromWarnings(warnings);
+    this.setError(null);
+    this.emit();
+  }
+
+  private async openFileNow(): Promise<boolean> {
+    if (this.activeTabId && !(await this.flushNote(this.activeTabId, 'open'))) {
+      this.setError('The current note could not be saved, so no file was opened.');
+      this.emit();
+      return false;
+    }
+    try {
+      const path = await this.fileService.pickOpenFile();
+      if (path === null) return false;
+
+      const alreadyOpen = this.tabs.find((tab) => tab.session.external?.path === path);
+      if (alreadyOpen) {
+        await this.selectTabNow(alreadyOpen.id);
+        this.notice = `“${displayFileName(path)}” is already open.`;
+        this.emit();
+        return true;
+      }
+
+      const read = await this.fileService.readFile(path);
+      const decoded = (await codecForFormat(read.format)).decode(read.text);
+      const document = decoded.document;
+      const title = boundedExternalTitle(displayFileName(path));
+      const created = await this.repository.createFileNoteTab(
+        title,
+        serializeDocument(document),
+        'rich',
+        {
+          path: read.path,
+          format: read.format,
+          fingerprint: read.metadata.fingerprint,
+          mtimeMs: read.metadata.mtimeMs,
+          sizeBytes: read.metadata.sizeBytes,
+        },
+      );
+      const external = externalFromNote(created.note);
+      const session: EditorSession = {
+        state: createDocumentEditorState(document),
+        baseline: document,
+        revision: created.note.revision,
+        mode: 'rich',
+        draft: '',
+        projection: '',
+        dirty: false,
+        zoom: 100,
+        plainAnchor: 0,
+        plainCaret: 0,
+        scrollTop: 0,
+        viewDirty: false,
+        saveStatus: 'saved',
+        external,
+        externalDirty: external === null,
+      };
+      this.addCreatedTab(created, session, decoded.warnings);
+      return true;
+    } catch (error) {
+      this.reportError(error, 'The file could not be opened.');
+      return false;
+    }
+  }
+
+  private async importFileNow(): Promise<boolean> {
+    if (this.activeTabId && !(await this.flushNote(this.activeTabId, 'import'))) {
+      this.setError('The current note could not be saved, so no file was imported.');
+      this.emit();
+      return false;
+    }
+    try {
+      const path = await this.fileService.pickOpenFile();
+      if (path === null) return false;
+
+      const read = await this.fileService.readFile(path);
+      const decoded = (await codecForFormat(read.format)).decode(read.text);
+      const document = decoded.document;
+      const title = boundedExternalTitle(titleFromFileName(path));
+      const created = await this.repository.createNoteTab(
+        title,
+        serializeDocument(document),
+        'rich',
+      );
+      const session: EditorSession = {
+        state: createDocumentEditorState(document),
+        baseline: document,
+        revision: created.note.revision,
+        mode: 'rich',
+        draft: '',
+        projection: '',
+        dirty: false,
+        zoom: 100,
+        plainAnchor: 0,
+        plainCaret: 0,
+        scrollTop: 0,
+        viewDirty: false,
+        saveStatus: 'saved',
+        external: null,
+        externalDirty: false,
+      };
+      this.addCreatedTab(created, session, decoded.warnings);
+      return true;
+    } catch (error) {
+      this.reportError(error, 'The file could not be imported.');
+      return false;
+    }
+  }
+
+  private async saveTabNow(noteId: string | null, saveAs: boolean): Promise<boolean> {
+    if (!noteId) return false;
+    if (!this.findTab(noteId)) return false;
+
+    try {
+      if (!(await this.flushNote(noteId, 'external-save'))) {
+        this.setError('The note could not be saved, so the file was not written.');
+        this.emit();
+        return false;
+      }
+
+      let tab = this.findTab(noteId);
+      if (!tab) return false;
+      const associated = tab.session.external;
+
+      let path: string;
+      let format: FileFormat;
+      let expectation: WriteExpectation;
+
+      if (saveAs || associated === null) {
+        const defaultFormat: FileFormat = associated?.format ?? 'md';
+        const picked = await this.fileService.pickSaveFile(
+          suggestedFileName(tab.title, defaultFormat),
+          defaultFormat,
+        );
+        if (picked === null) return false;
+        const pickedPath = ensureFileExtension(picked, defaultFormat);
+        const inferred = fileFormatFromPath(pickedPath);
+        if (inferred === null) {
+          this.setError('Choose a file name ending in .txt or .md.');
+          this.emit();
+          return false;
+        }
+        path = pickedPath;
+        format = inferred;
+
+        const otherTab = this.tabs.find(
+          (candidate) => candidate.id !== noteId && candidate.session.external?.path === path,
+        );
+        if (otherTab) {
+          this.setError(`“${displayFileName(path)}” is already open in another tab.`);
+          this.emit();
+          return false;
+        }
+
+        const existingFile = await this.fileService.statFile(path);
+        if (existingFile !== null) {
+          const overwrite = await this.interactions.confirmOverwrite(path);
+          if (!overwrite) return false;
+          expectation = { kind: 'fingerprint', fingerprint: existingFile.fingerprint };
+        } else {
+          expectation = { kind: 'missing' };
+        }
+      } else {
+        path = associated.path;
+        format = associated.format;
+        const current = await this.fileService.statFile(path);
+        if (current === null) {
+          this.interactions.notify(
+            `“${displayFileName(path)}” no longer exists. Choose a location for Save As.`,
+          );
+          return await this.saveTabNow(noteId, true);
+        }
+        if (current.fingerprint !== associated.fingerprint) {
+          const choice = await this.interactions.chooseConflict(path, current);
+          if (choice === 'cancel') return false;
+          if (choice === 'reload') return await this.reloadExternalNow(noteId, path);
+          expectation = { kind: 'fingerprint', fingerprint: current.fingerprint };
+        } else {
+          expectation = { kind: 'fingerprint', fingerprint: associated.fingerprint };
+        }
+      }
+
+      // Re-read and re-flush after dialogs: the user may have typed while choosing a
+      // location, and a lossy-format warning must reflect the current document.
+      tab = this.findTab(noteId);
+      if (!tab) return false;
+      let encoded = (await codecForFormat(format)).encode(tab.session.state.doc);
+      if (encoded.loss.hasLoss) {
+        const proceed = await this.interactions.confirmFormattingLoss(format, encoded.loss);
+        if (!proceed) return false;
+      }
+
+      if (!(await this.flushNote(noteId, 'external-save'))) {
+        this.setError('The note could not be saved, so the file was not written.');
+        this.emit();
+        return false;
+      }
+      tab = this.findTab(noteId);
+      if (!tab) return false;
+      encoded = (await codecForFormat(format)).encode(tab.session.state.doc);
+
+      const capturedDocument = tab.session.state.doc;
+      const capturedDraft = tab.session.draft;
+      const capturedRevision = tab.session.revision;
+
+      let written: FileMetadata;
+      try {
+        written = await this.fileService.writeFile(path, encoded.text, expectation);
+      } catch (error) {
+        this.reportError(error, 'The file could not be written.');
+        return false;
+      }
+
+      const association: ExternalFileAssociation = {
+        path,
+        format,
+        fingerprint: written.fingerprint,
+        mtimeMs: written.mtimeMs,
+        sizeBytes: written.sizeBytes,
+      };
+      const isNewAssociation = associated === null || associated.path !== path;
+      const title = boundedExternalTitle(displayFileName(path));
+
+      let note: NoteRecord;
+      try {
+        note = isNewAssociation
+          ? await this.repository.associateNoteFile(noteId, title, association)
+          : await this.repository.recordExternalSave(noteId, capturedRevision, association);
+      } catch (error) {
+        // The file is written but the association metadata is not trustworthy. Never
+        // claim a clean save; SQLite still protects the internal working copy.
+        this.updateSession(noteId, (session) => ({ ...session, externalDirty: true }));
+        this.reportError(
+          error,
+          'The file was written, but LiNote could not record its save status.',
+        );
+        return false;
+      }
+
+      const latest = this.findTab(noteId);
+      const documentMatches =
+        latest !== null &&
+        latest.session.state.doc.eq(capturedDocument) &&
+        (latest.session.mode !== 'plain' || latest.session.draft === capturedDraft);
+
+      this.updateSession(noteId, (session) => ({
+        ...session,
+        revision: note.revision,
+        external: externalFromNote(note),
+        externalDirty: !documentMatches,
+      }));
+      const displayTitle = note.externalPath
+        ? boundedExternalTitle(displayFileName(note.externalPath))
+        : note.title;
+      this.tabs = this.tabs.map((candidate) =>
+        candidate.id === noteId ? { ...candidate, title: displayTitle } : candidate,
+      );
+      this.notice = `Saved “${displayFileName(path)}”.`;
+      this.setError(null);
+      this.emit();
+      return true;
+    } catch (error) {
+      this.reportError(error, 'The file could not be saved.');
+      return false;
+    }
+  }
+
+  private async reloadExternalNow(noteId: string, path: string): Promise<boolean> {
+    const tab = this.findTab(noteId);
+    if (!tab) return false;
+    const confirmed = await this.interactions.confirmReload(path);
+    if (!confirmed) return false;
+
+    let read: Awaited<ReturnType<FileService['readFile']>>;
+    let document: PMNode;
+    let warnings: readonly string[];
+    try {
+      read = await this.fileService.readFile(path);
+      const decoded = (await codecForFormat(read.format)).decode(read.text);
+      document = decoded.document;
+      warnings = decoded.warnings;
+    } catch (error) {
+      this.reportError(error, 'The external file could not be reloaded.');
+      return false;
+    }
+
+    const current = this.findTab(noteId);
+    if (!current) return false;
+    const mode = current.session.mode;
+    const projection = mode === 'plain' ? projectDocument(document) : '';
+    const view: ViewState =
+      mode === 'plain'
+        ? { cursorAnchor: 0, cursorHead: 0, scrollTop: 0 }
+        : { cursorAnchor: 1, cursorHead: 1, scrollTop: 0 };
+
+    let saved: NoteRecord;
+    try {
+      saved = await this.repository.saveNote(
+        noteId,
+        current.session.revision,
+        serializeDocument(document),
+        mode,
+        view,
+      );
+    } catch (error) {
+      this.reportError(error, 'The external file could not replace the internal note.');
+      return false;
+    }
+
+    let note: NoteRecord;
+    try {
+      note = await this.repository.recordExternalSave(noteId, saved.revision, {
+        path,
+        format: read.format,
+        fingerprint: read.metadata.fingerprint,
+        mtimeMs: read.metadata.mtimeMs,
+        sizeBytes: read.metadata.sizeBytes,
+      });
+    } catch (error) {
+      this.updateSession(noteId, (session) => ({
+        ...session,
+        state: createDocumentEditorState(document),
+        baseline: document,
+        revision: saved.revision,
+        mode,
+        draft: projection,
+        projection,
+        plainAnchor: 0,
+        plainCaret: 0,
+        dirty: false,
+        viewDirty: false,
+        saveStatus: 'saved',
+        saveError: undefined,
+        externalDirty: true,
+      }));
+      this.reportError(
+        error,
+        'The external file was reloaded, but LiNote could not record its status.',
+      );
+      return false;
+    }
+
+    this.updateSession(noteId, (session) => ({
+      ...session,
+      state: createDocumentEditorState(document),
+      baseline: document,
+      revision: note.revision,
+      mode,
+      draft: projection,
+      projection,
+      plainAnchor: 0,
+      plainCaret: 0,
+      dirty: false,
+      viewDirty: false,
+      saveStatus: 'saved',
+      saveError: undefined,
+      external: externalFromNote(note),
+      externalDirty: false,
+    }));
+    this.notice = noticeFromWarnings(warnings);
+    this.setError(null);
+    this.emit();
+    return true;
   }
 
   selectTab = (noteId: string): Promise<void> => this.enqueue(() => this.selectTabNow(noteId));
@@ -434,29 +921,32 @@ export class WorkspaceController {
     }
   }
 
-  async closeTab(noteId: string): Promise<void> {
-    const index = this.tabs.findIndex((tab) => tab.id === noteId);
-    if (index < 0) return;
-    const fallback = this.tabs[index + 1]?.id ?? this.tabs[index - 1]?.id ?? null;
-    await this.closeTabs([noteId], this.activeTabId === noteId ? fallback : this.activeTabId);
-  }
+  closeTab = (noteId: string): Promise<void> =>
+    this.enqueue(async () => {
+      const index = this.tabs.findIndex((tab) => tab.id === noteId);
+      if (index < 0) return;
+      const fallback = this.tabs[index + 1]?.id ?? this.tabs[index - 1]?.id ?? null;
+      await this.closeTabs([noteId], this.activeTabId === noteId ? fallback : this.activeTabId);
+    });
 
-  async closeOtherTabs(noteId: string): Promise<void> {
-    if (!this.findTab(noteId)) return;
-    await this.closeTabs(
-      this.tabs.filter((tab) => tab.id !== noteId).map((tab) => tab.id),
-      noteId,
-    );
-  }
+  closeOtherTabs = (noteId: string): Promise<void> =>
+    this.enqueue(async () => {
+      if (!this.findTab(noteId)) return;
+      await this.closeTabs(
+        this.tabs.filter((tab) => tab.id !== noteId).map((tab) => tab.id),
+        noteId,
+      );
+    });
 
-  async closeTabsToRight(noteId: string): Promise<void> {
-    const index = this.tabs.findIndex((tab) => tab.id === noteId);
-    if (index < 0) return;
-    const closing = this.tabs.slice(index + 1).map((tab) => tab.id);
-    if (closing.length === 0) return;
-    const activeAfter = closing.includes(this.activeTabId ?? '') ? noteId : this.activeTabId;
-    await this.closeTabs(closing, activeAfter);
-  }
+  closeTabsToRight = (noteId: string): Promise<void> =>
+    this.enqueue(async () => {
+      const index = this.tabs.findIndex((tab) => tab.id === noteId);
+      if (index < 0) return;
+      const closing = this.tabs.slice(index + 1).map((tab) => tab.id);
+      if (closing.length === 0) return;
+      const activeAfter = closing.includes(this.activeTabId ?? '') ? noteId : this.activeTabId;
+      await this.closeTabs(closing, activeAfter);
+    });
 
   private async closeTabs(noteIds: string[], activeAfter: string | null): Promise<void> {
     if (noteIds.length === 0) return;
@@ -468,6 +958,17 @@ export class WorkspaceController {
       this.setError('The note could not be saved, so it was not closed.');
       this.emit();
       return;
+    }
+
+    // Closing a file-associated tab must not silently discard edits that were
+    // never written to the external file. Temporary notes keep Phase 3 behaviour.
+    for (const id of noteIds) {
+      const tab = this.findTab(id);
+      const external = tab?.session.external;
+      if (!tab || !external || !tab.session.externalDirty) continue;
+      const choice = await this.interactions.chooseCloseUnsaved(external.path);
+      if (choice === 'cancel') return;
+      if (choice === 'save' && !(await this.saveTabNow(id, false))) return;
     }
 
     try {
@@ -616,6 +1117,7 @@ export class WorkspaceController {
       dirty,
       saveStatus,
       viewDirty: current.viewDirty || selectionChanged,
+      externalDirty: documentChanged ? externalDirtyFor(current, dirty) : current.externalDirty,
     }));
     if (documentChanged && dirty) this.scheduleSave(noteId);
     if (selectionChanged && (!documentChanged || !dirty)) this.scheduleViewSave(noteId);
@@ -632,6 +1134,7 @@ export class WorkspaceController {
       draft,
       dirty,
       saveStatus: dirty ? 'unsaved' : 'saved',
+      externalDirty: externalDirtyFor(current, dirty),
     }));
     if (dirty) this.scheduleSave(noteId);
   }
@@ -728,6 +1231,7 @@ export class WorkspaceController {
           dirty,
           saveStatus: dirty ? 'unsaved' : 'saved',
           viewDirty: true,
+          externalDirty: externalDirtyFor(session, dirty),
         };
       } catch (error) {
         failure =
@@ -769,12 +1273,14 @@ export class WorkspaceController {
 
   dismissWarnings(): void {
     this.recoveryWarnings = [];
+    this.notice = null;
     this.setError(null);
     this.emit();
   }
 
   private clearTransientUi(): void {
     this.lastError = null;
+    this.notice = null;
   }
 
   private async flushView(noteId: string): Promise<boolean> {
@@ -840,6 +1346,7 @@ export class WorkspaceController {
             projection: session.draft,
             dirty: !nextDocument.eq(current.baseline),
             saveStatus: 'unsaved',
+            externalDirty: externalDirtyFor(current, !nextDocument.eq(current.baseline)),
           })) ?? session;
         session = updated;
       } catch (error) {
@@ -910,6 +1417,7 @@ export class WorkspaceController {
             viewDirty: !viewUnchanged,
             saveStatus: dirty ? 'unsaved' : 'saved',
             saveError: undefined,
+            externalDirty: current.external !== null ? true : false,
           };
         });
         if (needsAnotherSave) this.scheduleSave(noteId);

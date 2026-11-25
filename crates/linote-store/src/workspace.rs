@@ -59,10 +59,10 @@ impl Store {
             Ok(WorkspaceTabRecord {
                 note: note_from_row(row)?,
                 note_id: row.get(0)?,
-                position: row.get(10)?,
-                cursor_anchor: row.get(11)?,
-                cursor_head: row.get(12)?,
-                scroll_top: row.get(13)?,
+                position: row.get(17)?,
+                cursor_anchor: row.get(18)?,
+                cursor_head: row.get(19)?,
+                scroll_top: row.get(20)?,
             })
         })?;
         let tabs = rows

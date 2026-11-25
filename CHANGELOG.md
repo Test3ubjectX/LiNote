@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — Phase 4: standard file formats and interoperability
+
+### Added
+
+- TXT and Markdown codecs with BOM, CRLF/LF, Unicode, blank-line, escaping, safe-link, and formatting-loss handling.
+- Native Open, Import, Save, and Save As for `.txt` and `.md`, with a File menu and Ctrl+O, Ctrl+S, Ctrl+Shift+S.
+- External file associations stored in SQLite schema v3 (path, format, fingerprint, mtime, size, save time, reflected revision).
+- Fingerprint-based conflict detection with Reload/Overwrite/Cancel, deleted-file Save As, overwrite confirmation, formatting-loss disclosure, and Save/Discard/Cancel when closing a stale file tab.
+- Rust-only file commands with absolute-path/extension/UTF-8/size/symlink/traversal validation and atomic writes.
+- File-associated tab titles and external dirty indicators; rename disabled for associated tabs.
+- Migration and file-operation test coverage, including Phase 3→4 data preservation and failed-migration rollback.
+
+### Changed
+
+- External document formats are now exactly TXT and Markdown. `.linote` is removed as a user-facing format and documentation claim; the internal versioned envelope remains SQLite-only.
+- The canonical document size limit is 32 MiB to accommodate the 10 MiB external file limit; Markdown parsing is bounded to 100,000 blocks.
+- SQLite autosave remains independent of external saves; file writes are explicit and serialised per note.
+
+### Fixed
+
+- A save to TXT or Markdown cannot strip formatting from the internal canonical document.
+- Failed, cancelled, or conflicted file operations never claim success or change the existing association.
+
 All notable user-facing changes will be recorded here. Format follows Keep a Changelog conventions, with versions following Semantic Versioning once release policy is established.
 
 ## [Unreleased]
@@ -7,7 +30,7 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 ### Added — Phase 3 persistence and tab lifecycle
 
 - SQLite schema v2 with notes, ordered workspace tabs, active workspace state, temporary-close retention, and settings; transactional migrations preserve Phase 0/Phase 2 databases.
-- Persistent temporary notes with UUID identities, canonical `.linote` documents, revision-checked saves, titles/timestamps, and independent per-tab documents.
+- Persistent temporary notes with UUID identities, internal canonical documents, revision-checked saves, titles/timestamps, and independent per-tab documents.
 - Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll, with repair warnings for unreadable notes.
 - Real tab lifecycle: new empty notes, rename via double-click/context menu, drag and keyboard reorder, close/middle-click/Ctrl+W/context close, close others/right, and a 5-second last-closed-first Undo toast.
 - Debounced autosave (500 ms) with one shared flush path for tab switch, close, mode switch, rename, plain-draft reconciliation, and shutdown; visible Saving/Saved/Unsaved/Save failed status.
@@ -38,7 +61,7 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 - TypeScript, ESLint, Prettier, 142 Vitest tests, 14 Playwright tests, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build pass.
 - Native Tauri window launched with the production editor; formatted light/dark and narrow layouts visually inspected.
 - A dark-theme highlight contrast defect was found during visual review and fixed with computed foreground colour.
-- No new Tauri permissions; editor links accept only http/https/mailto and unsafe `.linote` links are rejected.
+- No new Tauri permissions; editor links accept only http/https/mailto and unsafe internal-document links are rejected.
 
 ### Added — Phase 1 interface
 
@@ -63,13 +86,13 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 - Typed Tauri command bridge for application information and SQLite validation records; the capability allowlist contains only `core:default`.
 - Local SQLite persistence through `rusqlite` with bundled SQLite, versioned migrations, input validation, CRUD operations, and a store test suite covering persistence across reopen.
 - Canonical ProseMirror document prototype with paragraphs, headings, flat lists, and bold/italic/underline/link/colour/font-size marks.
-- Plain-text projection and deterministic reconciliation that avoids destructive mode conversion, plus versioned `.linote` JSON serialization and undo/redo helpers.
+- Plain-text projection and deterministic reconciliation that avoids destructive mode conversion, plus versioned internal document serialization and undo/redo helpers.
 - Strict quality gates: ESLint, Prettier, Vitest + Testing Library, Playwright browser smoke tests, `cargo fmt`, Clippy, and `cargo test`.
 - Developer documentation for Fedora 44 setup, scripts, test boundaries, and known editor-model limitations.
 
 ### Deferred
 
-- Persistence, autosave, session restore, file operations, Debian clean-install validation, AppImage/RPM/DEB packaging, native-window E2E automation, `.linote` migrations, and migration of appearance preferences into SQLite. See D-018 and the Phase 3–7 plan.
+- Persistence, autosave, session restore, file operations, Debian clean-install validation, AppImage/RPM/DEB packaging, native-window E2E automation, internal document migrations, and migration of appearance preferences into SQLite. See D-018 and the Phase 3–7 plan.
 
 ## [0.1.0] — Unreleased
 

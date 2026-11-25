@@ -5,6 +5,11 @@ import type { WorkspaceRepository } from './repository';
 export const tauriRepository: WorkspaceRepository = {
   loadWorkspace: () => backend.loadWorkspace(),
   createNoteTab: (title, documentJson, mode) => backend.createNoteTab(title, documentJson, mode),
+  createFileNoteTab: (title, documentJson, mode, file) =>
+    backend.createFileNoteTab(title, documentJson, mode, file),
+  associateNoteFile: (noteId, title, file) => backend.associateNoteFile(noteId, title, file),
+  recordExternalSave: (noteId, savedRevision, file) =>
+    backend.recordExternalSave(noteId, savedRevision, file),
   saveNote: (noteId, expectedRevision, documentJson, mode, view) =>
     backend.saveNote(noteId, expectedRevision, documentJson, mode, view),
   renameNote: (noteId, title, expectedRevision) =>

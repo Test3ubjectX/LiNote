@@ -149,6 +149,7 @@ export function TabBar({
             index={index}
             active={tab.id === activeTabId}
             renaming={tab.id === renamingId}
+            canRename={tab.session.external === null}
             dragging={tab.id === draggingId}
             dropSide={dropTarget?.index === index ? dropTarget.side : null}
             onSelect={onSelect}
@@ -196,6 +197,7 @@ export function TabBar({
           y={contextMenu.y}
           canCloseOthers={tabs.length > 1}
           canCloseRight={contextIndex >= 0 && contextIndex < tabs.length - 1}
+          canRename={contextTab.session.external === null}
           onClose={() => {
             closeContextMenu();
             onClose(contextTab.id);

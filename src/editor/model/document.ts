@@ -42,8 +42,12 @@ export interface PlainProjection {
   readonly blocks: readonly FlatBlock[];
 }
 
-export const LINOTE_FORMAT = 'linote-document';
-export const LINOTE_FORMAT_VERSION = 1;
+/**
+ * Internal SQLite envelope identity. This is not a user-facing file format and
+ * must not be offered as one; the value is kept for database compatibility.
+ */
+export const INTERNAL_DOCUMENT_FORMAT = 'linote-document';
+export const INTERNAL_DOCUMENT_FORMAT_VERSION = 1;
 export const DOCUMENT_SCHEMA_VERSION = 2;
 /** Version 1 documents load with schema defaults for the added Phase 2 attributes. */
 export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1, 2];
@@ -570,6 +574,29 @@ export function createEmptyDocument(): PMNode {
   return docType.create(null, paragraphType.create(null));
 }
 
+/**
+ * Rebuilds a canonical document from flattened blocks. External format codecs
+ * use this so parsing stays independent from the editor and persistence layers.
+ * Empty input is rejected: callers must supply at least one paragraph.
+ */
+export function documentFromBlocks(blocks: readonly FlatBlock[]): PMNode {
+  return buildDocument(blocks);
+}
+
+/**
+ * Builds a document whose lines are plain paragraphs. Used by the TXT importer;
+ * formatting is deliberately not inferred from characters such as "-" or "#".
+ */
+export function createDocumentFromLines(lines: readonly string[]): PMNode {
+  const safeLines = lines.length === 0 ? [''] : [...lines];
+  return buildDocument(
+    safeLines.map((line) => ({
+      descriptor: { kind: 'paragraph', align: 'left' } as const,
+      runs: line.length > 0 ? [{ text: line, marks: [] }] : [],
+    })),
+  );
+}
+
 function mark(name: string, attrs?: Record<string, unknown>): Mark {
   const type = linoteSchema.marks[name];
   if (!type) throw new Error(`LiNote document schema is missing the "${name}" mark`);
@@ -622,8 +649,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function serializeDocument(document: PMNode): string {
   const envelope: LinoteEnvelope = {
-    format: LINOTE_FORMAT,
-    formatVersion: LINOTE_FORMAT_VERSION,
+    format: INTERNAL_DOCUMENT_FORMAT,
+    formatVersion: INTERNAL_DOCUMENT_FORMAT_VERSION,
     schemaVersion: DOCUMENT_SCHEMA_VERSION,
     document: document.toJSON(),
   };
@@ -631,8 +658,9 @@ export function serializeDocument(document: PMNode): string {
 }
 
 /**
- * Parses the native `.linote` envelope and validates it against the current schema.
- * Version mismatches fail loudly; migration is a documented Phase 3/4 concern.
+ * Parses the internal canonical document envelope stored in SQLite and validates
+ * it against the current schema. This envelope is never written as a user file.
+ * Version mismatches fail loudly.
  */
 export function parseDocument(serialized: string): PMNode {
   let parsed: unknown;
@@ -644,12 +672,12 @@ export function parseDocument(serialized: string): PMNode {
   if (!isRecord(parsed)) {
     throw new DocumentFormatError('Document must be a JSON object');
   }
-  if (parsed['format'] !== LINOTE_FORMAT) {
+  if (parsed['format'] !== INTERNAL_DOCUMENT_FORMAT) {
     throw new DocumentFormatError(`Unsupported document format: ${String(parsed['format'])}`);
   }
-  if (parsed['formatVersion'] !== LINOTE_FORMAT_VERSION) {
+  if (parsed['formatVersion'] !== INTERNAL_DOCUMENT_FORMAT_VERSION) {
     throw new DocumentFormatError(
-      `Unsupported .linote format version: ${String(parsed['formatVersion'])}`,
+      `Unsupported internal document format version: ${String(parsed['formatVersion'])}`,
     );
   }
   const schemaVersion = parsed['schemaVersion'];

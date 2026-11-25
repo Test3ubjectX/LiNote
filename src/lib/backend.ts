@@ -4,6 +4,7 @@ import type {
   CloseResult,
   CreatedTab,
   EditingMode,
+  ExternalFileAssociation,
   NoteRecord,
   RestoredTab,
   ViewState,
@@ -82,6 +83,31 @@ export const backend = {
 
   createNoteTab(title: string, documentJson: string, mode: EditingMode): Promise<CreatedTab> {
     return invoke<CreatedTab>('create_note_tab', { title, documentJson, mode });
+  },
+
+  createFileNoteTab(
+    title: string,
+    documentJson: string,
+    mode: EditingMode,
+    file: ExternalFileAssociation,
+  ): Promise<CreatedTab> {
+    return invoke<CreatedTab>('create_file_note_tab', { title, documentJson, mode, file });
+  },
+
+  associateNoteFile(
+    noteId: string,
+    title: string,
+    file: ExternalFileAssociation,
+  ): Promise<NoteRecord> {
+    return invoke<NoteRecord>('associate_note_file', { noteId, title, file });
+  },
+
+  recordExternalSave(
+    noteId: string,
+    savedRevision: number,
+    file: ExternalFileAssociation,
+  ): Promise<NoteRecord> {
+    return invoke<NoteRecord>('record_external_save', { noteId, savedRevision, file });
   },
 
   saveNote(

@@ -138,7 +138,7 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 ## Phase boundaries
 
 - Rich/plain editing, selection-aware toolbar, history, statistics, links, zoom, persistent notes, tab lifecycle, retention Undo, session recovery, settings migration, and single-instance behavior are implemented.
-- External TXT/Markdown/`.linote` open/save/export workflows are Phase 4. Internal notes do not expose a manual Save button.
+- External `.txt`/`.md` Open, Import, Save, and Save As use native dialogs and the existing menu/dialog tokens. Loss and conflict confirmations state what changes and keep the destructive action secondary to Cancel. File-associated tabs show the filename and an unsaved-external indicator; temporary notes remain distinguishable.
 - The Phase 0 editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
 
 ## Acceptance review

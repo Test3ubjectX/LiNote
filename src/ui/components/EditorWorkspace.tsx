@@ -18,6 +18,8 @@ interface EditorWorkspaceProps {
   readonly onScrollTopChange: (offset: number) => void;
   readonly error: string | null;
   readonly onDismissError: () => void;
+  readonly notice: string | null;
+  readonly onDismissNotice: () => void;
 }
 
 export function EditorWorkspace({
@@ -32,6 +34,8 @@ export function EditorWorkspace({
   onScrollTopChange,
   error,
   onDismissError,
+  notice,
+  onDismissNotice,
 }: EditorWorkspaceProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -72,6 +76,14 @@ export function EditorWorkspace({
               <div className="editor-error" role="alert">
                 <span>{error}</span>
                 <button type="button" className="editor-error-dismiss" onClick={onDismissError}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {notice && !error && (
+              <div className="editor-notice" role="status">
+                <span>{notice}</span>
+                <button type="button" className="editor-error-dismiss" onClick={onDismissNotice}>
                   Dismiss
                 </button>
               </div>

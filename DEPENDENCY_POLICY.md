@@ -28,8 +28,11 @@ Current runtime dependencies and rationale:
 - `prosemirror-model`, `prosemirror-state`, `prosemirror-transform`, `prosemirror-history`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list` — the official ProseMirror packages for the canonical document, editing surface, commands, and history. They share one schema and replace a larger editor framework; new editor extensions require justification.
 - `lucide-react` — one consistent, tree-shaken SVG icon system. Added in Phase 1 instead of mixing hand-drawn SVGs; it has no runtime network or telemetry behaviour.
 - `tauri-plugin-single-instance` (Rust) — official Tauri mechanism for one process/workspace and focusing the existing window. No extra capabilities or network behaviour.
+- `markdown-it` (frontend) — CommonMark 0.30 parser for Markdown import. A maintained parser avoids a hand-written, escape-sensitive CommonMark implementation; HTML is disabled, linkify/typographer are off, and it is lazy-loaded only when a Markdown file is opened or saved. MIT licensed, no telemetry or network behaviour. See D-039.
+- `@types/markdown-it` (development) — type declarations for the parser.
+- `tauri-plugin-dialog` (Rust) — official Tauri native file dialogs, invoked only from Rust commands. The frontend capability set remains `core:default`; no dialog or filesystem plugin command is exposed to the webview. It pulls `rfd` and the dialog/fs plugin crates but adds no network behaviour. See D-039/D-040.
 
-Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright) are not shipped in the application bundle.
+Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright, `@types/markdown-it`) are not shipped in the application bundle.
 
 ## Updates
 

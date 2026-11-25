@@ -6,24 +6,28 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Assets:** note contents, session state, local database, saved files, settings, release artifacts, update metadata, and user privacy.
 
-**Trust boundaries:** imported TXT/Markdown/`.linote` files; web-rendered editor content; frontend-to-Rust Tauri calls; SQLite; filesystem paths and symlinks; package/install scripts; GitHub release metadata and downloads; build dependencies and CI secrets.
+**Trust boundaries:** imported TXT/Markdown files; web-rendered editor content; frontend-to-Rust Tauri calls; SQLite; filesystem paths and symlinks; native file dialogs; package/install scripts; GitHub release metadata and downloads; build dependencies and CI secrets.
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Implemented controls (Phases 0–3)
+## Implemented controls (Phases 0–4)
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
-- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phases 1–2 added no permissions.
+- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phases 1–4 added no permissions. Native file dialogs are called from Rust through `tauri-plugin-dialog`; its frontend commands are not exposed by the capability set.
 - The window CSP restricts scripts/styles to the app and permits IPC plus the Vite dev websocket only.
 - Frontend IPC goes through one typed wrapper. Commands accept typed values, never SQL or arbitrary paths, and validate label/value bounds in the store.
 - SQLite uses parameterized statements, WAL, foreign keys, a busy timeout, and `PRAGMA user_version` migrations. A newer schema is rejected. The database lives in the Tauri app-data directory with directory mode `0700` and database file mode `0600` on Unix.
 - The Phase 0 harness renders note-model HTML with escaping and drops unsafe link protocols (`javascript:` etc.).
-- The Phase 2 editor renders content through ProseMirror DOM construction, not raw HTML injection. Links are limited to absolute `http`, `https`, and `mailto`; unsafe links are rejected at paste parsing, the link dialog, and `.linote` document validation. In-editor link clicks are intercepted so the webview never navigates.
+- The Phase 2 editor renders content through ProseMirror DOM construction, not raw HTML injection. Links are limited to absolute `http`, `https`, and `mailto`; unsafe links are rejected at paste parsing, the link dialog, Markdown import, and internal document validation. In-editor link clicks are intercepted so the webview never navigates. Raw HTML in imported Markdown is imported as literal text and never rendered.
 - Document parsing rejects unknown schema versions, unsafe link schemes, invalid colours, font sizes/families, alignment, and heading levels. Reconciliation self-checks that the edited plain text is reproduced exactly.
 - Highlight marks compute a theme-independent readable foreground, preventing low-contrast text over pale or dark highlights.
 - The Phase 1/2 interface makes no network calls and stores no note content. Its only persisted frontend state is the appearance preference (`mode`, `accent`, `customAccent`) under `linote.appearance.v1`; it contains no note text, paths, or identifiers. Editor content is memory-only in Phase 2.
-- Persisted notes live only in LiNote's SQLite database. Rust validates note IDs (UUID), titles, modes, document envelopes (format/format version/schema version/size), setting keys/values, and retention operations. All statements are parameterized; related writes (note + tab + active state, close + retention, undo, reorder) are transactional.
+- Persisted notes live only in LiNote's SQLite database. Rust validates note IDs (UUID), titles, modes, document envelopes (format/format version/schema version/size), external paths/formats/fingerprints, setting keys/values, and retention operations. All statements are parameterized; related writes (note + tab + active state, close + retention, undo, reorder, association) are transactional.
+- External files are read and written only by Rust commands. Paths must be absolute, at most 4096 bytes, free of NUL and `..`, and end in `.txt` or `.md`; final-component symbolic links are rejected. A command succeeds only for a path selected in a native dialog this session or associated with a stored note at startup, so the IPC surface cannot address arbitrary files. Files are limited to 10 MiB (32 MiB stored envelope), must be valid UTF-8 (UTF-8 BOM allowed; UTF-16 rejected), and writes use a same-directory temporary file plus rename with existing permissions preserved. Read-only files and full disks are rejected with stable error codes.
+- The external conflict check combines size, modification time, and an FNV-1a content hash. A changed or deleted file can never be overwritten silently: the UI requires Reload/Overwrite/Cancel or Save As. Successful metadata recording happens only after a successful write.
+- Markdown import uses `markdown-it` with `html: false`, no linkify, a 50-level nesting bound, and a 100,000-block limit. Dangerous `javascript:`, `data:`, `vbscript:`, and `file:` destinations reject the import; other relative/unsupported links are rejected by the schema link validator.
+- File dialogs, file reads, and file writes run off the UI thread. The frontend receives only validated text and metadata, never a file descriptor.
 - Foreign keys prevent orphan workspace/retention records; migration failures roll back atomically and newer schemas are rejected. A malformed note document is removed from the visible workspace with a warning while its database row is retained rather than silently deleted.
 - The database and WAL/SHM files are restricted to `0600` inside a `0700` app-data directory. The frontend receives no database path for SQL/file operations and cannot issue SQL.
 - Close-retention records contain a note reference rather than a duplicate document. Expired records and unopened notes are cleaned transactionally at startup and during normal operation.
@@ -55,8 +59,9 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 - Unit and property tests for serializers, parsers, plain projection/reconciliation, path validation, SQL repository, migration, and close/Undo lifecycle.
 - Component tests for theme resolution, appearance persistence, menu/tab semantics, and disabled-state honesty; Playwright checks the shell, editor, plain-mode round trips, link rejection, and prototype in Chromium.
 - Model tests cover unsafe link rejection, invalid schema attributes, serialization versions, and the 5,000-word reconciliation path.
-- Rust tests cover migrations (including failed rollback), revision conflict rejection, FK/cascade behavior, retention expiry, workspace repair, settings validation, and reopen persistence. Controller tests cover autosave failure visibility, flush-before-close, plain-draft reconciliation, restart restoration, and malformed workspace recovery.
-- Fuzz malformed `.linote`, Markdown, and large text inputs; test resource limits and recovery.
+- Rust tests cover migrations (including failed rollback from Phase 3), revision conflict rejection, FK/cascade behavior, retention expiry, workspace repair, settings validation, external association persistence, and reopen persistence. `file_io` tests cover UTF-8/BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflict/deletion handling, and temporary-file cleanup.
+- Controller tests cover autosave failure visibility, flush-before-close, plain-draft reconciliation, restart restoration, malformed workspace recovery, Open/Import/Save/Save As, already-open files, cancelled dialogs, missing/conflicted files, reload confirmation, failed writes, typing during a save, and repeated saves.
+- Fuzz malformed internal documents, Markdown, and large text inputs; test resource limits and recovery. Fuzzing remains Phase 6 work.
 - Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
 - Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.
 - Test upgrade/downgrade and interrupted migration against copied fixtures; preserve evidence and recovery procedure.

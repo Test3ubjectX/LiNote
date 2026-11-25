@@ -2,20 +2,20 @@
 
 LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. It is designed around a simple tabbed workflow, automatic local persistence, and optional rich-text formatting without growing into a full word processor.
 
-> **Project status: Phase 3 complete — persistent notes, tab management, and session recovery.** Internal notes, tab order, active tab, editing mode, cursor/selection/scroll, appearance settings, and short-lived closed tabs are stored in local SQLite. Rich/plain editing, formatting, links, undo/redo, statistics, and zoom remain available. External file open/save is still Phase 4 work, and no release exists. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Project status: Phase 4 complete — standard TXT and Markdown file operations.** Internal notes, tab order, active tab, editing mode, cursor/selection/scroll, appearance settings, short-lived closed tabs, and external file associations are stored in local SQLite. Rich/plain editing, formatting, links, undo/redo, statistics, and zoom remain available. No release exists yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Product scope
 
 - One application window with a top tab strip and no sidebar. One tab is one note; new tabs are empty and start in rich-text mode.
 - Temporary notes persist locally and all open tabs return after restart. Closing a temporary note deletes it after a short Undo window; closing a saved note tab leaves its file on disk.
 - Switch between rich-text and plain-text editing without destructively converting the internal note. With no plain-mode edits, switching back restores original formatting. Plain-text and Markdown files cannot encode every rich-text feature; see [DECISIONS.md](DECISIONS.md) for import/export semantics and the limits of reconciling arbitrary edits.
-- Save/open `.txt`, `.md`, and native `.linote` files. `.linote` is intended as the lossless format for supported rich structures.
+- Open, import, save, and export `.txt` and `.md` files. LiNote deliberately has **no proprietary document format**: the rich canonical document lives only in SQLite, and external files are standard text formats.
 - Compact formatting toolbar, status bar, light/dark/system themes, custom accent, and adjustable editor font/size.
 - Fedora and Debian first, with AppImage, RPM, and DEB packages. GitHub Releases and a verified installation script are planned. Update checks notify only; they never automatically install updates.
 
 ## Technology stack
 
-The stack has been validated through Phases 0–3 on Fedora Linux 44 (x86_64):
+The stack has been validated through Phases 0–4 on Fedora Linux 44 (x86_64):
 
 | Component | Technology | Validated version |
 |---|---|---|
@@ -26,6 +26,8 @@ The stack has been validated through Phases 0–3 on Fedora Linux 44 (x86_64):
 | Frontend tooling | Vite | 8.3.8 |
 | Editor / document model | ProseMirror | view 1.44.0, model 1.25.13, state 1.4.4, commands 1.7.2, keymap 1.2.3, schema-list 1.6.1 |
 | Local database | SQLite via `rusqlite` (`bundled`) | 0.43.0 / SQLite 3.51.2 |
+| File dialogs | `tauri-plugin-dialog` (Rust API only) | 2.8.4 |
+| Markdown import | `markdown-it` (CommonMark + GFM strikethrough) | 14.3.3 |
 | Single instance | `tauri-plugin-single-instance` | 2.5.5 |
 | Icons | Lucide React | 1.80.0 |
 | Unit tests | Vitest + Testing Library | 5.1.1 |
@@ -44,7 +46,60 @@ The production editor uses raw ProseMirror rather than Tiptap so the validated c
 - Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll. A 5-second close-retention window keeps closed temporary notes recoverable; expired ones are removed.
 - Appearance settings persist in SQLite; Phase 1 local-storage values migrate once.
 - Single-instance launch focuses the existing window.
-- Not yet: external TXT/Markdown/`.linote` open/save/export, printing, or updates. Internal notes are not exposed as files.
+- Native Open, Import, Save, and Save As for `.txt` and `.md`; file associations, conflict detection, and formatting-loss disclosure.
+- Not yet: printing, PDF, cloud sync, packaging, or update checks. External saves are explicit; autosave only writes SQLite.
+
+## External files
+
+LiNote supports exactly two external document formats. There is no `.linote`, HTML, or custom binary document file.
+
+| Format | Purpose | Formatting |
+|---|---|---|
+| `.txt` | Plain-text document | None; text, whitespace, and line breaks only |
+| `.md` | Formatted document | CommonMark subset plus GFM strikethrough |
+
+The internal canonical ProseMirror document stays in SQLite no matter which external format is chosen. Saving a TXT or Markdown file never removes formatting from the internal note; reopening the same tab keeps all rich content.
+
+### TXT behaviour
+
+- Import is UTF-8 (optional BOM), accepts CRLF/CR/LF, preserves every line and blank line, and rejects invalid UTF-8 or UTF-16 instead of guessing.
+- Export is the same plain-text projection shown by plain editing mode: one line per block, LF endings, Unicode preserved, and **no inserted Markdown or HTML markers**.
+- Rich structure is intentionally lost in the file. Before a lossy export LiNote lists the affected formatting (bold, lists, headings, colours, and so on). The internal note is unchanged.
+
+### Markdown behaviour
+
+The dialect is CommonMark 0.30 as implemented by `markdown-it` 14, with GFM strikethrough. Raw HTML is never parsed or rendered.
+
+Supported on export and import: paragraphs, headings 1–3, bold, italic, strikethrough, flat bullet and numbered lists, and safe `http`/`https`/`mailto` links. Markdown special characters are escaped, including line-start list syntax.
+
+With no standard representation, the following are omitted from the file and disclosed before export: underline, text colour, highlight, font family, font size, non-left alignment, and empty paragraphs that Markdown would collapse. Importing Markdown flattens nested lists and blockquotes (the canonical schema is flat), keeps headings 4–6 as paragraphs, and imports code blocks, tables, images, and HTML only as readable literal text. Unsafe links (`javascript:`, `data:`, `file:`, and similar) reject the file.
+
+### Open vs Import
+
+- **Open** associates the tab with the file. Saving writes back to that path and uses its format.
+- **Import** reads the file into a new independent temporary note. No association is created, and the original file is never overwritten.
+
+Opening a file that is already open activates its existing tab. A failed parse never creates a partial tab.
+
+### Save vs autosave
+
+- **SQLite autosave** protects the internal working copy after 500 ms and never writes a user file.
+- **Save** flushes the editor, serialises the canonical document, and writes the associated `.txt`/`.md` file. A temporary note without a path uses Save As.
+- **Save As** lets the native dialog choose a path and format by extension; the association is recorded in SQLite only after a successful write.
+- **Closing a file-associated tab** whose file is stale asks Save, Discard, or Cancel. Temporary notes keep the Phase 3 close/Undo behaviour without that prompt.
+- Failed writes do not mark the note as externally saved. Closing or shutting down still flushes SQLite.
+
+### Conflicts
+
+Before overwriting an associated file, LiNote compares its size, modification time, and content fingerprint with the values recorded at the last open/save. If the file changed outside LiNote, the user chooses **Reload** (replace the internal document after confirmation), **Overwrite** (explicitly write the LiNote version), or **Cancel**. A deleted file offers Save As instead of being silently recreated.
+
+### Limits and safety
+
+- Maximum external file size: **10 MiB**; stored canonical documents are capped at **32 MiB**. Tabs, newlines, and Unicode are preserved; NUL and other control characters are rejected rather than silently escaped.
+- Maximum path length: 4096 bytes. Only absolute paths from native dialogs are accepted; `..` traversal and symbolic-link targets are rejected. A file command is refused unless that path was selected in a dialog this session or is already associated with a stored note.
+- Markdown imports are bounded to 100,000 blocks and a nesting depth of 50.
+- Writes are atomic (temporary file + rename) and preserve existing permissions. Read-only files and full disks fail with an actionable message.
+- No network access is used for file operations and no Tauri filesystem/shell permission is granted to the frontend.
 
 ## Interface preview
 
@@ -137,7 +192,7 @@ The desktop app creates its database at the Tauri application data directory, no
 ~/.local/share/dev.linote.app/linote.db
 ```
 
-The directory is created with mode `0700`; the database and WAL/SHM files use `0600` on Unix. Schema v2 stores internal notes, ordered workspace tabs, active tab, cursor/selection/scroll, 5-second close-retention records, and settings (including the migrated appearance preference). Notes are unencrypted by product decision; protection relies on the OS account and filesystem permissions. External TXT/Markdown/`.linote` files remain Phase 4 work.
+The directory is created with mode `0700`; the database and WAL/SHM files use `0600` on Unix. Schema v3 stores internal notes, ordered workspace tabs, active tab, cursor/selection/scroll, 5-second close-retention records, settings, and optional external `.txt`/`.md` association metadata (path, format, fingerprint, modification time, size, last save time, and the canonical revision the file reflects). Notes are unencrypted by product decision; protection relies on the OS account and filesystem permissions.
 
 The browser preview uses a localStorage repository so tab/autosave/restore flows can be tested without Tauri. It is a development fallback only; the native application always uses SQLite.
 
@@ -152,13 +207,15 @@ src/ui/theme/           Appearance service, provider, selector
 src/ui/workspace/       Persistent controller, autosave/flush, retention, session hook
 src/lib/persistence/    Repository contract, Tauri client, preview fallback, DTOs
 src/dev/                Phase 0 validation harness at #/prototype
-src/editor/model/       ProseMirror schema, links, text styles, projection/reconciliation, .linote codec
+src/editor/model/       ProseMirror schema, links, text styles, projection/reconciliation, internal envelope
+src/editor/formats/     TXT and Markdown codecs, format detection, formatting-loss detection
 src/editor/view/        ProseMirror React mount, plain editor, link dialog
 src/editor/commands.ts  Formatting, list, alignment, and link commands
 src/editor/editorState.ts  History, keymaps, and placeholder plugin
 src/editor/statistics.ts   Line/column, word, and character calculations
 src/lib/backend.ts      Typed wrapper around the Tauri command surface
-src-tauri/              Tauri lifecycle, single instance, typed commands, capabilities
+src/lib/files/          Native-dialog/file service contract and Tauri client
+src-tauri/              Tauri lifecycle, single instance, file I/O, typed commands, capabilities
 crates/linote-store/    SQLite migrations, notes/workspace/settings/retention repositories
 tests/e2e/              Playwright browser tests for the shell and prototype
 docs/screenshots/       Verified interface screenshots
@@ -176,6 +233,9 @@ docs/screenshots/       Verified interface screenshots
 | Ctrl+Shift+7 / Ctrl+Shift+8 | Numbered / bulleted list |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
 | Ctrl+N | New empty tab |
+| Ctrl+O | Open a TXT/Markdown file (native dialog) |
+| Ctrl+S | Save; Save As for a note without a file |
+| Ctrl+Shift+S | Save As (choose path and TXT/Markdown format) |
 | Ctrl+W | Close the active tab (with 5 s Undo) |
 | Ctrl+Shift+PageUp / PageDown | Move the active tab left / right |
 | Enter | New paragraph; next list item inside a list |
@@ -188,6 +248,8 @@ Shift+Enter is not supported because the Phase 2 schema has no hard-break node; 
 Switching modes never replaces the canonical document with a text file. Plain mode is a projection, and edits are reconciled with a deterministic policy: unchanged lines are copied, changed regions are anchored by tokens, and formatting/alignment is inherited from the nearest retained content. Formatting on completely rewritten or newly inserted content can be lost — that is a documented limitation, not a hidden conversion. Undo after an explicit reconciliation reverts the rich document but does not restore the plain editing session; if a debounced autosave already committed the draft, that edit is not in the rich undo stack. Details, test cases, and performance measurements are in [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md).
 
 Autosave has a 500 ms debounce. A hard process kill can lose edits made since the last committed save; closing through the window flushes first. Revision conflicts are surfaced as save errors and never overwrite newer data. A malformed stored document is removed from the visible tab list with a warning while its row is retained for future recovery tooling. Tabs closed for longer than 5 seconds are permanently deleted.
+
+External saves are explicit. A temporary note with no file association is never silently converted: Save opens Save As. Closing a file-associated tab keeps the file on disk and removes only the internal note after the retention window. Reloading an external version replaces the internal document only after confirmation; the previous content is not kept as a second durable copy, so the confirmation is deliberate.
 
 ## Installation and releases
 

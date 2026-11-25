@@ -5,6 +5,7 @@ import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { EditorWorkspace } from './EditorWorkspace';
+import { useFileDialogs } from './FileDialogs';
 import { FormattingToolbar } from './FormattingToolbar';
 import { LinkDialog } from '../../editor/view/LinkDialog';
 import { MenuBar } from './MenuBar';
@@ -29,7 +30,8 @@ import '../styles/shell.css';
 const SHUTDOWN_FLUSH_TIMEOUT_MS = 2_000;
 
 export function ApplicationShell() {
-  const workspace = useWorkspace();
+  const fileDialogs = useFileDialogs();
+  const workspace = useWorkspace(undefined, { interactions: fileDialogs.interactions });
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -165,6 +167,24 @@ export function ApplicationShell() {
       void workspace.addTab();
       return;
     }
+    if (event.ctrlKey && event.shiftKey && key === 's') {
+      event.preventDefault();
+      resetTransientUi();
+      void workspace.saveActiveTab(true);
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 's') {
+      event.preventDefault();
+      resetTransientUi();
+      void workspace.saveActiveTab(false);
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'o') {
+      event.preventDefault();
+      resetTransientUi();
+      void workspace.openFile();
+      return;
+    }
     if (key === 'k' && richMode && !linkOpen) {
       event.preventDefault();
       setLinkOpen(true);
@@ -191,6 +211,23 @@ export function ApplicationShell() {
       resetTransientUi();
       void workspace.addTab();
     },
+    onOpen: () => {
+      resetTransientUi();
+      void workspace.openFile();
+    },
+    onSave: () => {
+      resetTransientUi();
+      void workspace.saveActiveTab(false);
+    },
+    onSaveAs: () => {
+      resetTransientUi();
+      void workspace.saveActiveTab(true);
+    },
+    onImport: () => {
+      resetTransientUi();
+      void workspace.importFile();
+    },
+    hasActiveNote: workspace.activeTabId !== null,
     onOpenAppearance: () => setAppearanceOpen(true),
     onUndo: () => execute(undo),
     onRedo: () => execute(redo),
@@ -268,6 +305,12 @@ export function ApplicationShell() {
         onDismissError={() => {
           setEditorError(null);
           workspace.dismissWarnings();
+          fileDialogs.clearNotice();
+        }}
+        notice={fileDialogs.notice ?? workspace.notice}
+        onDismissNotice={() => {
+          workspace.dismissWarnings();
+          fileDialogs.clearNotice();
         }}
       />
       <StatusBar
@@ -278,6 +321,7 @@ export function ApplicationShell() {
         saveStatus={session?.saveStatus ?? 'saved'}
         saveError={session?.saveError}
       />
+      {fileDialogs.element}
       <UndoToast
         pendingCloses={workspace.pendingCloses}
         onUndo={(pendingId) => {

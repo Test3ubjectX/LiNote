@@ -8,10 +8,19 @@ import { ThemeProvider } from '../theme/ThemeProvider';
 
 function setup() {
   const onNewTab = vi.fn();
+  const onOpen = vi.fn();
+  const onSave = vi.fn();
+  const onSaveAs = vi.fn();
+  const onImport = vi.fn();
   const onOpenAppearance = vi.fn();
   const onAppearanceOpenChange = vi.fn();
   const menus = createMenuDefinitions({
     onNewTab,
+    onOpen,
+    onSave,
+    onSaveAs,
+    onImport,
+    hasActiveNote: true,
     onOpenAppearance,
     onUndo: vi.fn(),
     onRedo: vi.fn(),
@@ -41,26 +50,31 @@ function setup() {
 
   render(<Harness />);
 
-  return { onNewTab, onOpenAppearance, onAppearanceOpenChange };
+  return { onNewTab, onOpen, onSave, onSaveAs, onImport, onOpenAppearance, onAppearanceOpenChange };
 }
 
 describe('MenuBar', () => {
-  it('opens a menu and exposes disabled planned actions', async () => {
+  it('opens a menu and exposes the Phase 4 file actions', async () => {
     const user = userEvent.setup();
     setup();
 
     await user.click(screen.getByRole('menuitem', { name: 'File' }));
 
+    const item = (label: string) =>
+      screen.getByText(label, { exact: true }).closest('button') as HTMLButtonElement;
+
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /^New tab/ })).toBeEnabled();
-    const saveItems = screen.getAllByRole('menuitem', { name: /Save/ });
-    expect(saveItems).toHaveLength(2);
-    saveItems.forEach((item) => expect(item).toBeDisabled());
-    expect(screen.getByRole('menuitem', { name: /^Recent documents/ })).toBeDisabled();
-    expect(screen.getByRole('menuitem', { name: /^Exit/ })).toBeDisabled();
+    expect(item('New tab')).toBeEnabled();
+    expect(item('Open…')).toBeEnabled();
+    expect(item('Save')).toBeEnabled();
+    expect(item('Save as…')).toBeEnabled();
+    expect(item('Import…')).toBeEnabled();
+    expect(screen.queryByText('Recent documents')).not.toBeInTheDocument();
+    expect(item('Print…')).toBeDisabled();
+    expect(item('Exit')).toBeDisabled();
   });
 
-  it('runs the only enabled File action and closes the menu', async () => {
+  it('runs a File action and closes the menu', async () => {
     const user = userEvent.setup();
     const { onNewTab } = setup();
 

@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFileServiceForTests } from '../lib/files';
+import type { FileService } from '../lib/files/types';
 import { App } from './App';
 
 function follows(first: HTMLElement, second: HTMLElement): boolean {
@@ -44,7 +46,23 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setFileServiceForTests(null);
 });
+
+function createFileService(overrides: Partial<FileService> = {}): FileService {
+  return {
+    pickOpenFile: vi.fn(async () => null),
+    pickSaveFile: vi.fn(async () => null),
+    readFile: vi.fn(async () => {
+      throw new Error('not used');
+    }),
+    statFile: vi.fn(async () => null),
+    writeFile: vi.fn(async () => {
+      throw new Error('not used');
+    }),
+    ...overrides,
+  };
+}
 
 async function renderReady() {
   const result = render(<App />);
@@ -211,6 +229,25 @@ describe('LiNote application shell', () => {
     expect(document.documentElement.dataset['theme']).toBe('light');
     act(() => media.setDark(true));
     expect(document.documentElement.dataset['theme']).toBe('dark');
+  });
+
+  it('routes Ctrl+O, Ctrl+S, and Ctrl+Shift+S to the file service', async () => {
+    const user = userEvent.setup();
+    const service = createFileService();
+    setFileServiceForTests(service);
+    await renderReady();
+    await createTab(user);
+
+    const shell = screen.getByTestId('app-shell');
+    fireEvent.keyDown(shell, { key: 'o', ctrlKey: true });
+    await waitFor(() => expect(service.pickOpenFile).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(shell, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(service.pickSaveFile).toHaveBeenCalledTimes(1));
+    expect(service.pickSaveFile).toHaveBeenLastCalledWith(expect.stringMatching(/\.md$/), 'md');
+
+    fireEvent.keyDown(shell, { key: 's', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(service.pickSaveFile).toHaveBeenCalledTimes(2));
   });
 
   it('supports a custom accent colour', async () => {

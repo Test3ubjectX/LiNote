@@ -8,7 +8,8 @@ These instructions apply to all work in the LiNote repository. Read [README.md](
 - Support one application window and a tab strip without a sidebar. Each tab represents exactly one note; a new tab is empty and opens in rich-text mode.
 - Persist open tabs and note contents locally, and restore all tabs from the prior session. Closing a temporary note deletes its internal record after a short Undo period. Closing a saved note's tab never deletes its file.
 - Provide rich-text and plain-text editing without destructive conversion. Preserve rich content internally while plain-text mode is active and restore it when switching back. Define and follow the explicit projection semantics in [DECISIONS.md](DECISIONS.md); do not claim that arbitrary edits to a lossy text projection can reconstruct discarded formatting.
-- Support TXT, Markdown, and native `.linote` files. External text formats have explicit import/export behavior; `.linote` is the lossless interchange format for supported rich content.
+- Support exactly two external document formats: TXT and Markdown. Do not introduce or depend on a proprietary document extension, HTML document saving, or a custom binary format. The rich canonical document lives only in SQLite; TXT/Markdown are import/export representations with documented loss.
+- Open, Import, Save, and Save As are distinct workflows. External saves are explicit and never triggered by SQLite autosave. Never overwrite a file changed outside LiNote without Reload/Overwrite/Cancel; never mark a failed write as saved.
 - Keep the toolbar compact. Provide light, dark, and system themes, accent color, editor font and size settings, and a useful status bar.
 - First release targets Fedora and Debian using AppImage, RPM, and DEB packages. Release through GitHub Releases. Installation scripts must be verified, transparent, and never execute unverified remote content.
 - Update checks notify only. Never silently download or install updates.

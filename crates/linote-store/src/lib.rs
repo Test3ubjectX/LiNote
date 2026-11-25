@@ -11,8 +11,9 @@ mod settings;
 mod workspace;
 
 pub use models::{
-    CleanupResult, CloseResult, CreatedTab, EditingMode, NoteRecord, PendingCloseRecord,
-    RestoredTab, ValidationRecord, ViewState, WorkspaceMeta, WorkspaceSnapshot, WorkspaceTabRecord,
+    CleanupResult, CloseResult, CreatedTab, EditingMode, ExternalFileRecord, ExternalFormat,
+    NoteRecord, PendingCloseRecord, RestoredTab, ValidationRecord, ViewState, WorkspaceMeta,
+    WorkspaceSnapshot, WorkspaceTabRecord,
 };
 
 use std::path::Path;
@@ -23,16 +24,21 @@ use thiserror::Error;
 
 /// Schema version recorded in `PRAGMA user_version`.
 ///
-/// 1 = Phase 0 validation table; 2 = Phase 3 notes/workspace/settings/pending closes.
-pub const SCHEMA_VERSION: i32 = 2;
+/// 1 = Phase 0 validation table; 2 = Phase 3 notes/workspace/settings/pending
+/// closes; 3 = Phase 4 external TXT/Markdown file association metadata.
+pub const SCHEMA_VERSION: i32 = 3;
 
 /// How long a closed temporary note remains recoverable.
 pub const CLOSE_RETENTION_MS: i64 = 5_000;
 
-/// Internal notes are local text documents, not arbitrary attachments.
-pub const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
+/// Internal notes are local text documents, not arbitrary attachments. The
+/// Phase 4 file limit is 10 MiB; JSON escaping can expand text, so the stored
+/// envelope allows 32 MiB.
+pub const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_TITLE_BYTES: usize = 200;
 pub const MAX_SETTING_VALUE_BYTES: usize = 16 * 1024;
+pub const MAX_EXTERNAL_PATH_BYTES: usize = 4096;
+pub const MAX_FINGERPRINT_BYTES: usize = 256;
 
 const MAX_LABEL_BYTES: usize = 200;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
@@ -62,6 +68,9 @@ pub enum StoreError {
 
     #[error("note was modified by another save (revision conflict)")]
     RevisionConflict,
+
+    #[error("note has no matching external file association")]
+    ExternalFileNotAssociated,
 
     #[error("a row written by the store could not be read back")]
     MissingAfterWrite,
@@ -229,7 +238,8 @@ pub(crate) fn validate_title(title: &str) -> Result<String, StoreError> {
     Ok(trimmed.to_string())
 }
 
-/// Validates the `.linote` envelope and returns its document schema version.
+/// Validates the internal canonical document envelope and returns its schema version.
+/// The envelope is stored only in SQLite; it is never a user-facing file format.
 pub(crate) fn validate_document_json(payload: &str) -> Result<i32, StoreError> {
     if payload.len() > MAX_DOCUMENT_BYTES {
         return Err(StoreError::InvalidDocument(
@@ -249,7 +259,7 @@ pub(crate) fn validate_document_json(payload: &str) -> Result<i32, StoreError> {
     }
     if object.get("formatVersion").and_then(|value| value.as_i64()) != Some(1) {
         return Err(StoreError::InvalidDocument(
-            "unsupported .linote format version".into(),
+            "unsupported internal document format version".into(),
         ));
     }
     let schema_version = object
@@ -274,6 +284,74 @@ pub(crate) fn validate_document_json(payload: &str) -> Result<i32, StoreError> {
 
 pub(crate) fn validate_mode(value: &str) -> Result<EditingMode, StoreError> {
     EditingMode::parse(value).ok_or(StoreError::InvalidInput("mode must be rich or plain"))
+}
+
+/// Validates an external file path received from the Rust file layer. The store
+/// never resolves paths or touches the filesystem; it only rejects values that
+/// could not have come from a validated dialog/read result.
+pub(crate) fn validate_external_path(path: &str) -> Result<String, StoreError> {
+    if path.is_empty() || path.len() > MAX_EXTERNAL_PATH_BYTES {
+        return Err(StoreError::InvalidInput(
+            "external file path has an invalid length",
+        ));
+    }
+    if path.contains('\0') {
+        return Err(StoreError::InvalidInput(
+            "external file path contains invalid characters",
+        ));
+    }
+    if !std::path::Path::new(path).is_absolute() {
+        return Err(StoreError::InvalidInput(
+            "external file path must be absolute",
+        ));
+    }
+    Ok(path.to_string())
+}
+
+pub(crate) fn validate_fingerprint(fingerprint: &str) -> Result<(), StoreError> {
+    if fingerprint.is_empty() || fingerprint.len() > MAX_FINGERPRINT_BYTES {
+        return Err(StoreError::InvalidInput(
+            "file fingerprint has an invalid length",
+        ));
+    }
+    if !fingerprint
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':' | b'.'))
+    {
+        return Err(StoreError::InvalidInput(
+            "file fingerprint has invalid characters",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_external_file(
+    file: &ExternalFileRecord,
+) -> Result<ExternalFileRecord, StoreError> {
+    let path = validate_external_path(&file.path)?;
+    validate_fingerprint(&file.fingerprint)?;
+    if file.size_bytes < 0 || file.mtime_ms < 0 {
+        return Err(StoreError::InvalidInput(
+            "file metadata must not be negative",
+        ));
+    }
+    let extension = std::path::Path::new(&path)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if extension != file.format.as_str() {
+        return Err(StoreError::InvalidInput(
+            "file extension does not match the associated format",
+        ));
+    }
+    Ok(ExternalFileRecord {
+        path,
+        format: file.format,
+        fingerprint: file.fingerprint.clone(),
+        mtime_ms: file.mtime_ms,
+        size_bytes: file.size_bytes,
+    })
 }
 
 pub(crate) fn validate_setting(key: &str, value: &str) -> Result<(), StoreError> {

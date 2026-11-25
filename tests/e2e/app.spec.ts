@@ -36,12 +36,15 @@ test('loads the application shell with all major regions in order', async ({ pag
   expect(tops.every((top) => top >= 0)).toBe(true);
 });
 
-test('opens a menu, shows disabled planned actions, and closes with Escape', async ({ page }) => {
+test('opens a menu, shows file actions, and closes with Escape', async ({ page }) => {
   await page.goto('/');
 
   await page.getByRole('menuitem', { name: 'File' }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /^New tab/ })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: /^Open/ })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: /^Import/ })).toBeEnabled();
+  // Save needs an open note, so it starts disabled on the empty workspace.
   await expect(page.getByRole('menuitem', { name: /Save/ }).first()).toBeDisabled();
 
   await page.keyboard.press('Escape');

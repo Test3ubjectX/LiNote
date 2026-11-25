@@ -1,6 +1,6 @@
 # Development Plan
 
-This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivered the design system and shell; Phase 2 delivered the production editor; Phase 3 delivers persistent notes, tab lifecycle, and session recovery. Phase 4 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
+This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivered the design system and shell; Phase 2 delivered the production editor; Phase 3 delivered persistent notes, tab lifecycle, and session recovery; Phase 4 delivers standard TXT/Markdown file operations. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Delivery principles
 
@@ -19,7 +19,7 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - Validated the Fedora 44 environment: Node 24.22.3, npm 11.19.1, Rust 1.100.0, GTK 3.24.52, WebKitGTK 4.1 (2.54.2), libsoup 3.6.6, SQLite 3.51.2, and Tauri CLI 2.12.6.
 - Scaffolded Tauri 2 + React + strict TypeScript + Vite with a minimal window, typed IPC, a narrow `core:default` capability set, and a restrictive CSP.
 - Validated SQLite through `rusqlite` with bundled SQLite, versioned migrations, a backend-only store crate, input validation, and file persistence across reopen.
-- Prototyped the canonical ProseMirror document, plain-text projection, deterministic reconciliation, `.linote` serialization, and undo/redo; added a validation harness to the shell.
+- Prototyped the canonical ProseMirror document, plain-text projection, deterministic reconciliation, an internal versioned document envelope, and undo/redo; added a validation harness to the shell.
 - Established type checking, ESLint, Prettier, Vitest + Testing Library, Playwright browser smoke tests, `cargo fmt`, Clippy, and `cargo test`.
 - Built and launched the release binary on Fedora 44 and updated all project documentation.
 
@@ -28,7 +28,7 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **Support matrix:** Fedora 44 x86_64 is validated. Debian is a first-release target but was not available in this environment; Debian 13 or a release providing `libwebkit2gtk-4.1-dev` is the expected baseline. AppImage/RPM/DEB artifacts were not produced. These items move to Phase 6/7 under D-018.
 - **Build and launch:** The release binary built with `npm run tauri:build -- --no-bundle` and launched successfully on Fedora 44; it returned valid application info over IPC and created `linote.db` at schema version 1. Package formats remain future work.
 - **Mode switching:** Rich → plain → rich with no edits returns an equal canonical document. Edited projections follow the documented line/token/character anchoring policy. Formatting on unchanged text is preserved; completely rewritten or newly inserted content uses documented default styles. Tests cover the ambiguous cases, and no hidden-content claim is made.
-- **`.linote`:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 2`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. Automated migration is deferred to Phase 3/4.
+- **Internal envelope:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 2`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. This envelope later became SQLite-only storage, not a user-facing format.
 - **Commands and budgets:** Web, Rust, and end-to-end commands are recorded in [README.md](README.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Numeric startup/memory/autosave budgets are not yet set; they belong to Phase 6 profiling and must be agreed before release.
 
 ## Phase 1 — Design system and main application interface
@@ -88,7 +88,7 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 **Work completed:**
 
 - Extended SQLite to schema v2 with notes, ordered workspace tabs, active workspace state, pending closes, and settings; migrations preserve Phase 0 data and roll back atomically on failure.
-- Built typed note/workspace/settings repositories and Tauri commands; canonical `.linote` envelopes, revisions, identifiers, titles, modes, and retention records are validated in Rust.
+- Built typed note/workspace/settings repositories and Tauri commands; canonical internal document envelopes, revisions, identifiers, titles, modes, and retention records are validated in Rust.
 - Replaced the in-memory workspace with a persistent controller: restore, create, rename, drag/keyboard reorder, close (button/middle/Ctrl+W/context menu), close others/right, retention Undo, toast, expiry, and recovery repair.
 - Added 500 ms debounced autosave, per-note write serialization, revision conflict rejection, explicit flush on tab switch/close/mode/rename/shutdown, and plain-draft reconciliation before persistence.
 - Restored tab order, active tab, mode, cursor/selection, and scroll from SQLite; malformed documents are removed from the workspace with a warning while their note rows are retained.
@@ -107,11 +107,32 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **Quality:** TypeScript, ESLint, Prettier, 158 Vitest tests, 19 Playwright tests, Rust formatting, Clippy, 21 Cargo tests, frontend build, and Tauri release build pass.
 - **Documentation:** architecture, decisions, status, security, changelog, README, and screenshots updated.
 
-## Phase 4 — File operations and settings
+## Phase 4 — Standard file formats and document interoperability
 
-**Work:** Open/import and save/export flows for TXT, Markdown, `.linote`; format-specific filters and overwrite confirmation; settings for themes, accent, font, size; native file dialogs where reliable.
+**Status:** Complete (2026-11-25). No proprietary document format is introduced or required. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for command-level evidence and [ARCHITECTURE.md](ARCHITECTURE.md) for the implemented boundaries.
 
-**Acceptance criteria:** TXT and Markdown round-trip their defined text representation; `.linote` round-trips all supported rich structures; lossy export is disclosed before overwriting or exporting when appropriate; invalid/oversized files fail safely; settings persist and system theme follows OS preference.
+**Work completed:**
+
+- Added TXT and Markdown codecs independent of React/editor/SQLite/Tauri, with typed decode/encode results and formatting-loss reports.
+- TXT import/export handles UTF-8, optional BOM, CRLF/CR/LF, blank lines, Unicode, empty files, and rejects NUL/invalid encodings. Export is the plain projection with no inserted markers.
+- Markdown uses CommonMark via `markdown-it` with GFM strikethrough, safe links, escaping, flat lists, headings 1–3, and documented flattening for unsupported structures. Raw HTML is never rendered.
+- Removed `.linote` as a user-facing format and documentation claim; the internal SQLite envelope remains an implementation detail.
+- Added schema migration 3 with nullable external path/format/fingerprint/mtime/size/save-time/reflected-revision columns, preserving Phase 0/3 data; fresh creation, rollback, and newer-version rejection are tested.
+- Added typed repository operations for creating an opened note, associating Save As, and recording an external save; temporary and file-associated notes remain distinct.
+- Added Rust-only native open/save dialogs and file commands with absolute-path/extension/UTF-8/size/symlink/traversal validation, atomic writes, permission preservation, conflict fingerprints, and stable errors.
+- Added controller workflows for Open, Import, Save, Save As, lossy-export confirmation, overwrite confirmation, conflict Reload/Overwrite/Cancel, deleted-file Save As, reload persistence, and per-note save serialization.
+- Added File menu actions, Ctrl+O/S/Shift+S, external filename tabs, external dirty indicators, disabled rename for associated tabs, and conflict/loss dialogs using existing design tokens.
+- Kept SQLite autosave independent of external writes and documented the separation.
+
+**Acceptance evidence:**
+
+- **Formats:** TXT and Markdown codecs pass import/export tests for empty files, BOM, CRLF, blank lines, Unicode, headings, emphasis, strikethrough, lists, links, escaping, malformed Markdown, unsupported formatting, and round trips. No `.linote` user format remains.
+- **Canonical document:** Saving TXT/Markdown never mutates the canonical document; tests reload the stored document and confirm formatting survives a lossy export.
+- **Loss disclosure:** Formatting-loss detection is unit-tested independently; the UI lists affected features and allows cancel/continue. No warning is shown when nothing is lost.
+- **Database:** Migration 2→3 preserves Phase 3 notes/tabs; fresh v3 creation, failed-migration rollback, newer-version rejection, associations, and reopen persistence are covered by Rust tests.
+- **Files:** Rust tests cover BOM/CRLF, invalid UTF-8/UTF-16, size/path limits, traversal, symlinks, read-only files, conflicts, deletions, atomic writes, and temporary cleanup. Controller tests cover Open, Import, Save, Save As, already-open files, cancelled dialogs, missing/conflicted files, reload, failed writes, typing during save, and repeated saves.
+- **UI/security:** Menus and shortcuts are wired to the file service; tabs display filenames and external dirty state; capabilities remain `core:default`; no network access or unrestricted filesystem API is exposed.
+- **Quality:** TypeScript, ESLint, Prettier, Vitest, Playwright, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build results are recorded in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Phase 5 — Product polish and integration
 

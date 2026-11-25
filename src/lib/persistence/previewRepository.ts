@@ -4,6 +4,7 @@ import type {
   CloseResult,
   CreatedTab,
   EditingMode,
+  ExternalFileAssociation,
   NoteRecord,
   PendingCloseRecord,
   RestoredTab,
@@ -92,8 +93,21 @@ export function createPreviewRepository(
       if (!parsed || typeof parsed !== 'object' || !parsed.notes || !Array.isArray(parsed.tabs)) {
         return emptyState();
       }
+      const notes: Record<string, NoteRecord> = {};
+      for (const [id, note] of Object.entries(parsed.notes)) {
+        notes[id] = {
+          ...note,
+          externalPath: note.externalPath ?? null,
+          externalFormat: note.externalFormat ?? null,
+          externalFingerprint: note.externalFingerprint ?? null,
+          externalMtimeMs: note.externalMtimeMs ?? null,
+          externalSizeBytes: note.externalSizeBytes ?? null,
+          externalSavedAtMs: note.externalSavedAtMs ?? null,
+          externalSavedRevision: note.externalSavedRevision ?? null,
+        };
+      }
       return {
-        notes: parsed.notes,
+        notes,
         tabs: parsed.tabs,
         activeNoteId: parsed.activeNoteId ?? null,
         pending: Array.isArray(parsed.pending) ? parsed.pending : [],
@@ -186,6 +200,13 @@ export function createPreviewRepository(
         updatedAtMs: now,
         lastAccessedAtMs: now,
         isTemporary: true,
+        externalPath: null,
+        externalFormat: null,
+        externalFingerprint: null,
+        externalMtimeMs: null,
+        externalSizeBytes: null,
+        externalSavedAtMs: null,
+        externalSavedRevision: null,
       };
       const position = state.tabs.reduce((maximum, tab) => Math.max(maximum, tab.position + 1), 0);
       state.notes[id] = note;
@@ -199,6 +220,89 @@ export function createPreviewRepository(
       state.activeNoteId = id;
       write(state);
       return { note, position, activeNoteId: id } satisfies CreatedTab;
+    },
+
+    async createFileNoteTab(
+      title: string,
+      documentJson: string,
+      mode: EditingMode,
+      file: ExternalFileAssociation,
+    ) {
+      const state = read();
+      const now = Date.now();
+      const id = newId();
+      const note: NoteRecord = {
+        id,
+        title: normalizeTitle(title),
+        documentJson,
+        documentSchemaVersion: 2,
+        mode,
+        revision: 0,
+        createdAtMs: now,
+        updatedAtMs: now,
+        lastAccessedAtMs: now,
+        isTemporary: false,
+        externalPath: file.path,
+        externalFormat: file.format,
+        externalFingerprint: file.fingerprint,
+        externalMtimeMs: file.mtimeMs,
+        externalSizeBytes: file.sizeBytes,
+        externalSavedAtMs: now,
+        externalSavedRevision: 0,
+      };
+      const position = state.tabs.reduce((maximum, tab) => Math.max(maximum, tab.position + 1), 0);
+      state.notes[id] = note;
+      state.tabs.push({
+        noteId: id,
+        position,
+        cursorAnchor: 1,
+        cursorHead: 1,
+        scrollTop: 0,
+      });
+      state.activeNoteId = id;
+      write(state);
+      return { note, position, activeNoteId: id } satisfies CreatedTab;
+    },
+
+    async associateNoteFile(noteId, title, file) {
+      const state = read();
+      const note = state.notes[noteId];
+      if (!note) throw new Error('Note not found');
+      const updated: NoteRecord = {
+        ...note,
+        title: normalizeTitle(title),
+        isTemporary: false,
+        externalPath: file.path,
+        externalFormat: file.format,
+        externalFingerprint: file.fingerprint,
+        externalMtimeMs: file.mtimeMs,
+        externalSizeBytes: file.sizeBytes,
+        externalSavedAtMs: Date.now(),
+        externalSavedRevision: note.revision,
+        updatedAtMs: Date.now(),
+      };
+      state.notes[noteId] = updated;
+      write(state);
+      return updated;
+    },
+
+    async recordExternalSave(noteId, savedRevision, file) {
+      const state = read();
+      const note = state.notes[noteId];
+      if (!note) throw new Error('Note not found');
+      if (note.externalPath !== file.path) throw new Error('Note has no matching file association');
+      const updated: NoteRecord = {
+        ...note,
+        externalFingerprint: file.fingerprint,
+        externalMtimeMs: file.mtimeMs,
+        externalSizeBytes: file.sizeBytes,
+        externalSavedAtMs: Date.now(),
+        externalSavedRevision: savedRevision,
+        updatedAtMs: Date.now(),
+      };
+      state.notes[noteId] = updated;
+      write(state);
+      return updated;
     },
 
     async saveNote(noteId, expectedRevision, documentJson, mode, view) {

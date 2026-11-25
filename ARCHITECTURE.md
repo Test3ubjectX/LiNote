@@ -2,7 +2,7 @@
 
 ## Status and intent
 
-Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 makes the workspace persistent: temporary notes, tab order, active tab, editor view state, settings, and short-lived close/Undo records are stored in SQLite. External file operations remain Phase 4.
+Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 made the workspace persistent in SQLite. Phase 4 adds explicit external file operations for standard `.txt` and `.md` files only. The canonical rich document remains in SQLite; there is no proprietary external document format.
 
 ## System shape
 
@@ -22,10 +22,18 @@ React root (src/main.tsx, src/Root.tsx)
             └─ close retention / Undo + recovery
 
 Editor core (src/editor)
-  ├─ schema v2, projection/reconciliation, .linote codec
+  ├─ schema v2, projection/reconciliation, internal SQLite envelope
+  ├─ TXT and Markdown codecs + formatting-loss detection
   ├─ commands, history/keymap/placeholder
   ├─ statistics
   └─ view adapters + link dialog
+
+External files (src/lib/files + src-tauri/src/file_io.rs)
+  ├─ FileService contract → typed Tauri commands
+  ├─ native open/save dialogs (Rust dialog plugin API)
+  ├─ path/extension/UTF-8/size/symlink validation
+  ├─ fingerprint conflict detection
+  └─ atomic writes (temporary file + rename)
 ```
 
 ## Persistence architecture
@@ -37,22 +45,29 @@ Editor core (src/editor)
 - Only the Rust backend opens the database. The frontend calls typed commands; no SQL or filesystem path crosses the IPC boundary.
 - WAL, foreign keys, a five-second busy timeout, and normal synchronous mode are enabled.
 
-### Schema (version 2)
+### Schema (version 3)
 
-Migration 1 is the Phase 0 `validation_records` table. Migration 2 adds the Phase 3 tables. `PRAGMA user_version` tracks the version; a newer database is rejected instead of downgraded.
+Migration 1 is the Phase 0 `validation_records` table. Migration 2 adds the Phase 3 tables; migration 3 adds nullable external-file association columns. `PRAGMA user_version` tracks the version; a newer database is rejected instead of downgraded.
 
 ```sql
 notes (
   id TEXT PRIMARY KEY,                 -- UUID generated in Rust
   title TEXT NOT NULL,
-  document_json TEXT NOT NULL,          -- full versioned .linote JSON envelope
+  document_json TEXT NOT NULL,          -- internal canonical document envelope
   document_schema_version INTEGER NOT NULL,
   mode TEXT NOT NULL CHECK (rich|plain),
   revision INTEGER NOT NULL,            -- optimistic concurrency token
   created_at_ms INTEGER NOT NULL,
   updated_at_ms INTEGER NOT NULL,
   last_accessed_at_ms INTEGER NOT NULL,
-  is_temporary INTEGER NOT NULL
+  is_temporary INTEGER NOT NULL,
+  external_path TEXT NULL,             -- absolute path from a native dialog
+  external_format TEXT NULL CHECK (txt|md),
+  external_fingerprint TEXT NULL,      -- size + mtime + FNV-1a content hash
+  external_mtime_ms INTEGER NULL,
+  external_size_bytes INTEGER NULL,
+  external_saved_at_ms INTEGER NULL,
+  external_saved_revision INTEGER NULL -- canonical revision the file reflects
 )
 
 workspace_tabs (
@@ -91,15 +106,16 @@ Indexes cover note modification time, tab order, and pending-close expiry. List 
 ### Migrations
 
 - Each migration runs in its own transaction and updates `user_version` inside that transaction.
-- A failed migration rolls back completely; tests cover a conflicting table leaving version 1 intact.
-- Phase 0 databases migrate in place with their validation rows intact.
-- Fresh databases run both migrations; reopening an already migrated database is a no-op.
+- A failed migration rolls back completely; tests cover conflicting tables leaving the previous version intact.
+- Phase 0 and Phase 3 databases migrate in place with notes, tabs, and validation rows intact.
+- Fresh databases run all migrations; reopening an already migrated database is a no-op.
+- Phase 4 creates no duplicate user-format data: existing notes stay temporary with NULL external columns.
 
 ### Repository boundaries
 
 `linote-store` exposes typed operations rather than SQL:
 
-- notes: `get_note`, `create_note_tab`, `save_note`, `rename_note`, `list_temporary_notes`
+- notes: `get_note`, `create_note_tab`, `create_file_note_tab`, `associate_note_file`, `record_external_save`, `save_note`, `rename_note`, `list_temporary_notes`
 - workspace: `load_workspace`, `set_active_tab`, `save_tab_view`, `reorder_tabs`, `close_tabs`, `undo_close`, `cleanup_expired_closes`, `repair_workspace`
 - settings: `load_settings`, `get_setting`, `save_setting`
 
@@ -115,6 +131,8 @@ The Tauri layer maps these to camelCase commands. The frontend's `WorkspaceRepos
 | Editing mode | Controller session; persisted on `notes.mode` |
 | Cursor/selection/scroll | Controller session; persisted in `workspace_tabs` |
 | Dirty/save status | Controller session (`saved`, `saving`, `unsaved`, `error`) |
+| External file association | `notes` columns in SQLite; mirrored in each editor session |
+| External save queue | Controller per-note mutation chain; never part of the autosave timer |
 | Pending autosaves | Controller debounce timers + per-note promise chain |
 | Close retention / Undo stack | SQLite `pending_closes` + controller toast state |
 | Appearance | `appearanceService`; SQLite `settings.appearance` with local mirror |
@@ -123,12 +141,14 @@ The frontend may display unsaved in-memory state, but the UI only reports **Save
 
 ## Notes persistence
 
-- New notes store a canonical `.linote` envelope built with `serializeDocument` (format version 1, document schema version 2). HTML and plain-text projections are never authoritative.
-- `create_note_tab` generates a UUID and inserts the note, appends a tab at the next position, and sets it active in one transaction.
+- New notes store an internal canonical document envelope built with `serializeDocument` (format version 1, document schema version 2). The envelope exists only in SQLite; HTML and plain-text projections are never authoritative and the envelope is never offered as a file format.
+- `create_note_tab` generates a UUID and inserts the note, appends a tab at the next position, and sets it active in one transaction. `create_file_note_tab` does the same with validated external association metadata for Open.
 - `save_note` validates the envelope size/JSON (`format`, `formatVersion`, supported schema versions, object payload), validates mode, and updates content/mode/view state in one transaction.
 - Saves are revision-checked: `WHERE id = ? AND revision = ?`; a stale write returns `RevisionConflict` instead of overwriting newer content. The revision is returned and used by the next save.
-- Renaming validates a trimmed 1–200 byte title, preserves the document, increments the revision, and updates the timestamp.
-- Notes are always temporary/internal in Phase 3 (`is_temporary = 1`); external-file notes are Phase 4.
+- Renaming validates a trimmed 1–200 byte title, preserves the document, increments the revision, and updates the timestamp. If the external file reflected the previous revision, it is advanced with the rename (title changes alone do not make the file stale).
+- `associate_note_file` records a successful Save As: absolute path, `txt`/`md`, fingerprint, mtime, size, save time, and the current revision; it does not alter document content or increment the revision.
+- `record_external_save` updates only metadata and the reflected revision for an already-associated note. The external file is a representation of the canonical revision, not a source of truth.
+- Temporary notes keep `is_temporary = 1` and NULL external columns. Imported files use this path; only Open and Save As create associations.
 
 ## Workspace restoration
 
@@ -169,6 +189,21 @@ The single flush path reconciles a pending plain draft before writing:
 
 Autosave reconciliation uses `addToHistory: false` (so background saves do not fill undo history); an explicit mode switch reconciles as a normal undoable step. A draft cannot be lost simply because the 500 ms debounce had not elapsed before a tab switch/close: those paths flush first and abort the operation if the save fails.
 
+### External save workflow
+
+External saving is a separate, explicit workflow and never runs from the autosave timer:
+
+1. Flush the thread's pending plain draft and SQLite document.
+2. Resolve the target: the associated path, or a native Save As dialog whose extension selects `.txt`/`.md`.
+3. Check the file's current fingerprint. Changed files require Reload/Overwrite/Cancel; missing files route to Save As; new Save As destinations may require an overwrite confirmation.
+4. Encode through the format codec and, if formatting cannot be represented, ask for explicit confirmation. The internal document is never modified.
+5. Flush again, capture the document and revision, and write atomically through Rust with the expected fingerprint.
+6. Only after a successful write, record the new metadata and reflected revision in SQLite.
+
+Saves are serialised per note through the same controller mutation chain as tab operations. Typing during a write leaves an unpersisted in-memory change; the external dirty flag compares the current document with the captured one so the tab still shows unsaved external changes. A failed write never updates metadata or claims success. Reload replaces the canonical document only after confirmation and persists it through the normal revision-checked path.
+
+Closing a file-associated tab whose external file is stale prompts Save/Discard/Cancel after the normal flush. Cancel keeps the tab open; Save runs the normal external-save workflow (including loss and conflict dialogs) and aborts the close if it does not complete. Discard is an explicit user decision. Temporary notes retain the Phase 3 close/Undo flow without this prompt.
+
 ## Tab lifecycle and close retention
 
 - **New tab:** repository transaction creates an empty note, appends it, makes it active; the session starts rich mode at the document start. No content/title is inherited.
@@ -208,19 +243,21 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 ## Security boundaries
 
 - SQLite access, identifiers, titles, document envelopes, modes, setting keys/values, and retention records are validated in Rust. Parameterized statements and transactions are used throughout.
-- Document envelopes are bounded to 1 MiB and validated structurally; the frontend validates ProseMirror schema/links on load.
-- Unsafe link schemes are rejected in schema parsing, link dialog, and document validation; editor links do not navigate the webview.
-- No Tauri capability was added for database/file access; the allowlist remains `core:default`.
+- Document envelopes are bounded to 32 MiB and validated structurally; the frontend validates ProseMirror schema/links on load.
+- Unsafe link schemes are rejected in schema parsing, the link dialog, Markdown import, and document validation; editor links do not navigate the webview.
+- External file work is Rust-only. Commands accept only absolute paths of at most 4096 bytes without `..`, reject symbolic links, enforce the `.txt`/`.md` extension, and reject files over 10 MiB or invalid UTF-8/UTF-16. A session allowlist contains paths chosen in a native dialog plus associated paths loaded from SQLite at startup; every read/stat/write must match it. Writes preserve existing permissions and use a temporary file plus rename.
+- Conflict fingerprints combine size, modification time, and an FNV-1a content hash. They detect accidental external edits, not deliberate forgery.
+- The frontend receives text and metadata, never a file descriptor or unrestricted filesystem API. The Tauri capability allowlist remains `core:default`; the dialog plugin is used from Rust, not exposed as a frontend command.
 - Note content is never logged.
 
 ## Testing and performance
 
-- **Rust:** 21 store tests covering fresh creation, migration from Phase 0, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, and persistence across reopen.
-- **Vitest:** schema/editor/reconciliation regressions, appearance migration, controller autosave/flush/restore/retention/recovery, tab components, status, dialogs, shell.
-- **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, overflow/narrow layout, prototype regression. Native window automation remains deferred.
-- **Native checks:** v1→v2 migration with data preserved, settings import row, single-instance process count, restored existing workspace, and file modes 0700/0600.
+- **Rust:** store tests cover fresh creation, migrations from Phase 0 and Phase 3, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, external associations, and persistence across reopen. `file_io` tests cover BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflicts, deletion, and temporary-file cleanup.
+- **Vitest:** schema/editor/reconciliation regressions, TXT/Markdown codecs and escaping, formatting-loss reporting, appearance migration, controller autosave/flush/restore/retention/recovery, external Open/Import/Save/Save As/conflict/reload/race flows, file dialogs, tab components, status, shortcuts, and shell.
+- **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, overflow/narrow layout, file menu actions, prototype regression. Native dialogs are not automatable here; the controller uses an injected file service in tests.
+- **Native checks:** v2→v3 migration with data preserved, settings import row, single-instance process count, restored existing workspace, and file modes 0700/0600.
 
-Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3 startup/autosave latency was not separately profiled; DB work is small and mutation/save queues prevent write storms.
+Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3/4 startup, autosave, and external-save latency were not separately profiled; file work is asynchronous and off the UI thread. Markdown parsing is bounded by the 10 MiB file limit, a 100,000-block limit, and markdown-it's nesting limit. The added Markdown parser increases the frontend bundle; this is recorded rather than hidden.
 
 ## Project structure
 
@@ -232,8 +269,10 @@ src/ui/theme/                Appearance service/provider/selector + DB migration
 src/lib/persistence/         Repository interface, Tauri client, preview client, DTOs
 src/lib/backend.ts           Typed Tauri command wrapper
 src/editor/                  Schema/model/reconciliation/commands/statistics/view
+src/editor/formats/          TXT and Markdown codecs, loss detection, file-name helpers
 src/dev/                     Phase 0 prototype at #/prototype
-src-tauri/                   Tauri lifecycle, single instance, typed commands
+src/lib/files/               File service contract, Tauri client, interaction types
+src-tauri/                   Tauri lifecycle, single instance, external file I/O, typed commands
 crates/linote-store/         SQLite migrations, notes/workspace/settings repositories
 tests/e2e/                   Playwright browser flows
 docs/screenshots/            Verified screenshots

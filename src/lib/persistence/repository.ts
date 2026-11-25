@@ -3,6 +3,7 @@ import type {
   CloseResult,
   CreatedTab,
   EditingMode,
+  ExternalFileAssociation,
   NoteRecord,
   RestoredTab,
   ViewState,
@@ -14,6 +15,22 @@ import type {
 export interface WorkspaceRepository {
   loadWorkspace(): Promise<WorkspaceSnapshot>;
   createNoteTab(title: string, documentJson: string, mode: EditingMode): Promise<CreatedTab>;
+  createFileNoteTab(
+    title: string,
+    documentJson: string,
+    mode: EditingMode,
+    file: ExternalFileAssociation,
+  ): Promise<CreatedTab>;
+  associateNoteFile(
+    noteId: string,
+    title: string,
+    file: ExternalFileAssociation,
+  ): Promise<NoteRecord>;
+  recordExternalSave(
+    noteId: string,
+    savedRevision: number,
+    file: ExternalFileAssociation,
+  ): Promise<NoteRecord>;
   saveNote(
     noteId: string,
     expectedRevision: number,

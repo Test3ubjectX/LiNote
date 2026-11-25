@@ -25,6 +25,8 @@ function makeTab(id: string, title: string, dirty = false): WorkspaceTab {
       scrollTop: 0,
       viewDirty: false,
       saveStatus: dirty ? 'unsaved' : 'saved',
+      external: null,
+      externalDirty: false,
     },
   };
 }
@@ -34,6 +36,30 @@ const TABS: WorkspaceTab[] = [
   makeTab('two', 'Second note', true),
   makeTab('three', 'Third note'),
 ];
+
+function setupWithTabs(tabs: WorkspaceTab[], activeId = tabs[0]?.id ?? null) {
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  const onCloseOthers = vi.fn();
+  const onCloseRight = vi.fn();
+  const onRename = vi.fn();
+  const onReorder = vi.fn();
+  const onNewTab = vi.fn();
+  render(
+    <TabBar
+      tabs={tabs}
+      activeTabId={activeId}
+      onSelect={onSelect}
+      onClose={onClose}
+      onCloseOthers={onCloseOthers}
+      onCloseRight={onCloseRight}
+      onRename={onRename}
+      onReorder={onReorder}
+      onNewTab={onNewTab}
+    />,
+  );
+  return { onSelect, onClose, onCloseOthers, onCloseRight, onRename, onReorder, onNewTab };
+}
 
 function setup(activeId = 'one') {
   const onSelect = vi.fn();
@@ -145,6 +171,36 @@ describe('TabBar', () => {
     fireEvent.drop(screen.getByTestId('tab-three'), { dataTransfer });
 
     expect(onReorder).toHaveBeenCalledWith(['two', 'three', 'one']);
+  });
+
+  it('marks external-file tabs dirty and disables renaming', async () => {
+    const user = userEvent.setup();
+    const base = makeTab('four', 'note.md');
+    const externalTab: WorkspaceTab = {
+      ...base,
+      session: {
+        ...base.session,
+        external: {
+          path: '/tmp/note.md',
+          format: 'md',
+          fingerprint: '1-2-abc',
+          mtimeMs: 2,
+          sizeBytes: 1,
+          savedAtMs: 3,
+          savedRevision: 0,
+        },
+        externalDirty: true,
+      },
+    };
+    const { onRename } = setupWithTabs([externalTab]);
+
+    expect(screen.getByRole('tab', { name: 'note.md, unsaved changes' })).toBeInTheDocument();
+    await user.dblClick(screen.getByRole('tab', { name: 'note.md, unsaved changes' }));
+    expect(screen.queryByLabelText('Note title')).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(screen.getByTestId('tab-four'), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole('menuitem', { name: 'Rename…' })).toBeDisabled();
+    expect(onRename).not.toHaveBeenCalled();
   });
 
   it('renders only the new-tab control when no notes are open', () => {

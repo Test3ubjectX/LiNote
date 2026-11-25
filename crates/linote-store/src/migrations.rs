@@ -19,6 +19,7 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
         match version {
             0 => migration_phase0(&transaction)?,
             1 => migration_phase3(&transaction)?,
+            2 => migration_phase4(&transaction)?,
             _ => {
                 return Err(StoreError::UnsupportedSchema {
                     found: version,
@@ -104,12 +105,65 @@ fn migration_phase3(transaction: &rusqlite::Transaction<'_>) -> Result<(), Store
     Ok(())
 }
 
+/// Phase 4 adds optional external-file association metadata. Existing notes stay
+/// temporary with NULL columns; no row is rewritten.
+fn migration_phase4(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+    transaction.execute_batch(
+        "ALTER TABLE notes ADD COLUMN external_path TEXT NULL;
+         ALTER TABLE notes ADD COLUMN external_format TEXT NULL
+             CHECK (external_format IN ('txt', 'md'));
+         ALTER TABLE notes ADD COLUMN external_fingerprint TEXT NULL;
+         ALTER TABLE notes ADD COLUMN external_mtime_ms INTEGER NULL;
+         ALTER TABLE notes ADD COLUMN external_size_bytes INTEGER NULL;
+         ALTER TABLE notes ADD COLUMN external_saved_at_ms INTEGER NULL;
+         ALTER TABLE notes ADD COLUMN external_saved_revision INTEGER NULL;
+         CREATE INDEX idx_notes_external_path ON notes (external_path);",
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Store, SCHEMA_VERSION};
     use rusqlite::Connection;
     use tempfile::TempDir;
+
+    /// Builds the exact Phase 3 schema (version 2) with one open note and tab.
+    fn phase3_database(path: &std::path::Path) {
+        let mut connection = Connection::open(path).expect("open raw");
+        connection
+            .execute_batch("PRAGMA foreign_keys = ON;")
+            .expect("pragma");
+        let transaction = connection.transaction().expect("transaction");
+        migration_phase0(&transaction).expect("phase 0 migration");
+        migration_phase3(&transaction).expect("phase 3 migration");
+        transaction
+            .execute(
+                "INSERT INTO notes
+                     (id, title, document_json, document_schema_version, mode, revision,
+                      created_at_ms, updated_at_ms, last_accessed_at_ms, is_temporary)
+                 VALUES (?1, ?2, ?3, 2, 'rich', 0, 1, 1, 1, 1)",
+                params![
+                    "11111111-1111-4111-8111-111111111111",
+                    "Phase 3 note",
+                    r#"{"format":"linote-document","formatVersion":1,"schemaVersion":2,"document":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"kept"}]}]}}"#
+                ],
+            )
+            .expect("note row");
+        transaction
+            .execute(
+                "INSERT INTO workspace_tabs
+                     (note_id, position, cursor_anchor, cursor_head, scroll_top, updated_at_ms)
+                 VALUES (?1, 0, 1, 1, 0, 1)",
+                params!["11111111-1111-4111-8111-111111111111"],
+            )
+            .expect("tab row");
+        transaction
+            .pragma_update(None, "user_version", 2)
+            .expect("version");
+        transaction.commit().expect("commit");
+    }
 
     fn phase0_database(path: &std::path::Path) {
         let connection = Connection::open(path).expect("open raw");
@@ -165,8 +219,13 @@ mod tests {
     }
 
     #[test]
-    fn creates_all_phase3_tables_on_a_fresh_database() {
+    fn creates_all_tables_on_a_fresh_database() {
         let store = Store::open_in_memory().expect("store");
+        assert_eq!(
+            store.schema_version().expect("version"),
+            SCHEMA_VERSION,
+            "fresh databases include the Phase 4 migration"
+        );
         let mut statement = store
             .connection
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -186,5 +245,66 @@ mod tests {
         ] {
             assert!(tables.iter().any(|table| table == expected), "{expected}");
         }
+    }
+
+    #[test]
+    fn migrates_a_phase3_database_and_keeps_notes_and_tabs() {
+        let directory = TempDir::new().expect("temp dir");
+        let path = directory.path().join("phase3.db");
+        phase3_database(&path);
+
+        let mut store = Store::open(&path).expect("migrate");
+        assert_eq!(store.schema_version().expect("version"), SCHEMA_VERSION);
+
+        let note = store
+            .get_note("11111111-1111-4111-8111-111111111111")
+            .expect("read")
+            .expect("note");
+        assert_eq!(note.title, "Phase 3 note");
+        assert!(note.is_temporary);
+        assert!(note.external_path.is_none());
+        assert!(note.external_format.is_none());
+        assert!(note.external_saved_revision.is_none());
+        assert!(note.document_json.contains("kept"));
+
+        let snapshot = store.load_workspace().expect("workspace");
+        assert_eq!(snapshot.tabs.len(), 1);
+        assert_eq!(
+            snapshot.tabs[0].note_id,
+            "11111111-1111-4111-8111-111111111111"
+        );
+    }
+
+    #[test]
+    fn failed_phase4_migration_rolls_back_to_version_two() {
+        let directory = TempDir::new().expect("temp dir");
+        let path = directory.path().join("conflict.db");
+        phase3_database(&path);
+        {
+            // Pre-existing column makes the first Phase 4 ALTER fail; the whole
+            // migration must roll back, including the columns that would follow.
+            let connection = Connection::open(&path).expect("open raw");
+            connection
+                .execute_batch("ALTER TABLE notes ADD COLUMN external_path TEXT NULL;")
+                .expect("conflicting column");
+        }
+
+        let error = Store::open(&path).expect_err("migration must fail");
+        assert!(matches!(error, StoreError::Sqlite(_)));
+
+        let connection = Connection::open(&path).expect("reopen raw");
+        let version: i32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("version");
+        assert_eq!(version, 2);
+        let columns: Vec<String> = connection
+            .prepare("PRAGMA table_info(notes)")
+            .expect("prepare")
+            .query_map([], |row| row.get(1))
+            .expect("columns")
+            .map(|row| row.expect("column"))
+            .collect();
+        assert!(columns.iter().any(|column| column == "external_path"));
+        assert!(!columns.iter().any(|column| column == "external_format"));
     }
 }

@@ -8,6 +8,7 @@ interface TabItemProps {
   readonly tab: WorkspaceTab;
   readonly active: boolean;
   readonly renaming: boolean;
+  readonly canRename: boolean;
   readonly dragging: boolean;
   readonly dropSide: 'before' | 'after' | null;
   readonly onSelect: (id: string) => void;
@@ -82,6 +83,7 @@ export function TabItem({
   tab,
   active,
   renaming,
+  canRename,
   dragging,
   dropSide,
   onSelect,
@@ -143,12 +145,20 @@ export function TabItem({
           className="tab-select"
           aria-selected={active}
           aria-controls="editor-panel"
-          aria-label={tab.session.dirty ? `${tab.title}, unsaved changes` : tab.title}
+          aria-label={
+            tab.session.dirty || tab.session.externalDirty
+              ? `${tab.title}, unsaved changes`
+              : tab.title
+          }
           tabIndex={active ? 0 : -1}
           onClick={() => onSelect(tab.id)}
-          onDoubleClick={() => onStartRename(tab.id)}
+          onDoubleClick={() => {
+            if (canRename) onStartRename(tab.id);
+          }}
         >
-          {tab.session.dirty && <span className="tab-unsaved-dot" aria-hidden="true" />}
+          {(tab.session.dirty || tab.session.externalDirty) && (
+            <span className="tab-unsaved-dot" aria-hidden="true" />
+          )}
           <span className="tab-title">{tab.title}</span>
         </button>
       )}

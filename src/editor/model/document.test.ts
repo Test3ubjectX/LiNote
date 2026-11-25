@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DocumentFormatError,
   DOCUMENT_SCHEMA_VERSION,
-  LINOTE_FORMAT,
+  INTERNAL_DOCUMENT_FORMAT,
   applyPlainTextEdit,
   createEmptyDocument,
   createSampleDocument,
@@ -408,7 +408,7 @@ describe('Phase 2 schema expansion', () => {
   });
 });
 
-describe('.linote serialization', () => {
+describe('internal document serialization', () => {
   it('round-trips every supported node and mark', () => {
     const document = createSampleDocument();
     const restored = parseDocument(serializeDocument(document));
@@ -421,7 +421,7 @@ describe('.linote serialization', () => {
   it('writes a versioned envelope', () => {
     const envelope: unknown = JSON.parse(serializeDocument(createSampleDocument()));
     expect(envelope).toMatchObject({
-      format: LINOTE_FORMAT,
+      format: INTERNAL_DOCUMENT_FORMAT,
       formatVersion: 1,
       schemaVersion: DOCUMENT_SCHEMA_VERSION,
     });
@@ -442,7 +442,7 @@ describe('.linote serialization', () => {
 
   it('rejects documents containing unsafe links or invalid attributes', () => {
     const unsafe = {
-      format: LINOTE_FORMAT,
+      format: INTERNAL_DOCUMENT_FORMAT,
       formatVersion: 1,
       schemaVersion: DOCUMENT_SCHEMA_VERSION,
       document: {
@@ -481,7 +481,7 @@ describe('.linote serialization', () => {
     [
       'wrong format version',
       JSON.stringify({
-        format: LINOTE_FORMAT,
+        format: INTERNAL_DOCUMENT_FORMAT,
         formatVersion: 99,
         schemaVersion: DOCUMENT_SCHEMA_VERSION,
         document: { type: 'doc', content: [{ type: 'paragraph' }] },
@@ -491,7 +491,7 @@ describe('.linote serialization', () => {
     [
       'wrong schema version',
       JSON.stringify({
-        format: LINOTE_FORMAT,
+        format: INTERNAL_DOCUMENT_FORMAT,
         formatVersion: 1,
         schemaVersion: 99,
         document: { type: 'doc', content: [{ type: 'paragraph' }] },
@@ -501,7 +501,7 @@ describe('.linote serialization', () => {
     [
       'invalid document structure',
       JSON.stringify({
-        format: LINOTE_FORMAT,
+        format: INTERNAL_DOCUMENT_FORMAT,
         formatVersion: 1,
         schemaVersion: DOCUMENT_SCHEMA_VERSION,
         document: { type: 'doc', content: [{ type: 'unknown_block' }] },

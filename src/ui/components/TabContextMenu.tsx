@@ -6,6 +6,7 @@ interface TabContextMenuProps {
   readonly y: number;
   readonly canCloseOthers: boolean;
   readonly canCloseRight: boolean;
+  readonly canRename: boolean;
   readonly onClose: () => void;
   readonly onCloseOthers: () => void;
   readonly onCloseRight: () => void;
@@ -18,6 +19,7 @@ export function TabContextMenu({
   y,
   canCloseOthers,
   canCloseRight,
+  canRename,
   onClose,
   onCloseOthers,
   onCloseRight,
@@ -81,7 +83,7 @@ export function TabContextMenu({
         Close tabs to the right
       </button>
       <div className="menu-separator" role="separator" />
-      <button type="button" role="menuitem" onClick={onRename}>
+      <button type="button" role="menuitem" onClick={onRename} disabled={!canRename}>
         Rename…
       </button>
     </div>

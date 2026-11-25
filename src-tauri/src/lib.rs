@@ -1,19 +1,26 @@
-use std::collections::BTreeMap;
+mod file_io;
+
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use file_io::{FileError, FileFormat, ReadFileResult, WriteExpectation};
 use linote_store::{
-    CleanupResult, CloseResult, CreatedTab, NoteRecord, RestoredTab, Store, StoreError,
-    ValidationRecord, ViewState, WorkspaceMeta, WorkspaceSnapshot, CLOSE_RETENTION_MS,
+    CleanupResult, CloseResult, CreatedTab, ExternalFileRecord, NoteRecord, RestoredTab, Store,
+    StoreError, ValidationRecord, ViewState, WorkspaceMeta, WorkspaceSnapshot, CLOSE_RETENTION_MS,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 const DATABASE_FILE: &str = "linote.db";
 
-/// Shared, write-serialising handle to the local database.
+/// Shared, write-serialising handle to the local database. `allowed_files` holds
+/// paths explicitly chosen in a native dialog (plus paths associated in SQLite at
+/// startup), so a command cannot read or write an arbitrary `.txt`/`.md` path.
 struct AppState {
     store: Mutex<Store>,
+    allowed_files: Mutex<HashSet<PathBuf>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -36,6 +43,34 @@ fn lock_store(state: &AppState) -> Result<MutexGuard<'_, Store>, String> {
         .store
         .lock()
         .map_err(|_| "The database lock was poisoned by an earlier failure".to_string())
+}
+
+fn remember_file(state: &AppState, path: &str) -> Result<(), FileError> {
+    let mut allowed = state.allowed_files.lock().map_err(|_| {
+        FileError::new(
+            "permission-denied",
+            "The file selection could not be recorded for this session.",
+        )
+    })?;
+    allowed.insert(PathBuf::from(path));
+    Ok(())
+}
+
+fn ensure_file_selected(state: &AppState, path: &str) -> Result<(), FileError> {
+    let allowed = state.allowed_files.lock().map_err(|_| {
+        FileError::new(
+            "permission-denied",
+            "The file selection could not be checked for this session.",
+        )
+    })?;
+    if allowed.contains(Path::new(path)) {
+        Ok(())
+    } else {
+        Err(FileError::new(
+            "permission-denied",
+            "Select the file with Open or Save As before reading or writing it.",
+        ))
+    }
 }
 
 fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -109,6 +144,46 @@ fn save_note(state: State<'_, AppState>, request: SaveNoteRequest) -> Result<Not
                 scroll_top: request.scroll_top,
             },
         )
+        .map_err(store_error)
+}
+
+#[tauri::command]
+fn create_file_note_tab(
+    state: State<'_, AppState>,
+    title: String,
+    document_json: String,
+    mode: String,
+    file: ExternalFileRecord,
+) -> Result<CreatedTab, String> {
+    let mut store = lock_store(&state)?;
+    store
+        .create_file_note_tab(&title, &document_json, &mode, file)
+        .map_err(store_error)
+}
+
+#[tauri::command]
+fn associate_note_file(
+    state: State<'_, AppState>,
+    note_id: String,
+    title: String,
+    file: ExternalFileRecord,
+) -> Result<NoteRecord, String> {
+    let mut store = lock_store(&state)?;
+    store
+        .associate_note_file(&note_id, &title, file)
+        .map_err(store_error)
+}
+
+#[tauri::command]
+fn record_external_save(
+    state: State<'_, AppState>,
+    note_id: String,
+    saved_revision: i64,
+    file: ExternalFileRecord,
+) -> Result<NoteRecord, String> {
+    let mut store = lock_store(&state)?;
+    store
+        .record_external_save(&note_id, saved_revision, file)
         .map_err(store_error)
 }
 
@@ -214,6 +289,127 @@ fn save_setting(state: State<'_, AppState>, key: String, value: String) -> Resul
     store.save_setting(&key, &value).map_err(store_error)
 }
 
+// ----- External TXT/Markdown files -----
+
+fn dialog_name_for(name: &str, format: FileFormat) -> String {
+    let candidate = Path::new(name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("Untitled note")
+        .trim()
+        .trim_start_matches('.');
+    let stem = candidate
+        .strip_suffix(".txt")
+        .or_else(|| candidate.strip_suffix(".md"))
+        .unwrap_or(candidate)
+        .trim();
+    let stem = if stem.is_empty() {
+        "Untitled note"
+    } else {
+        stem
+    };
+    format!("{stem}.{}", format.extension())
+}
+
+fn dialog_failure() -> FileError {
+    FileError::new("dialog-failed", "The file dialog could not be opened.")
+}
+
+#[tauri::command]
+async fn file_pick_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, FileError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Open a text or Markdown file")
+            .add_filter("Text and Markdown", &["txt", "md"])
+            .add_filter("Text files", &["txt"])
+            .add_filter("Markdown files", &["md"])
+            .blocking_pick_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| dialog_failure())?;
+    if let Some(path) = &picked {
+        remember_file(&state, path)?;
+    }
+    Ok(picked)
+}
+
+#[tauri::command]
+async fn file_pick_save(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    suggested_name: String,
+    format: String,
+) -> Result<Option<String>, FileError> {
+    let format = FileFormat::parse(&format).ok_or_else(|| {
+        FileError::new(
+            "unsupported-format",
+            "Choose TXT or Markdown to save the file.",
+        )
+    })?;
+    let name = dialog_name_for(&suggested_name, format);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let label = match format {
+            FileFormat::Txt => "Text files (*.txt)",
+            FileFormat::Md => "Markdown files (*.md)",
+        };
+        app.dialog()
+            .file()
+            .set_title("Save document")
+            .set_file_name(name)
+            .add_filter(label, &[format.extension()])
+            .add_filter("Text and Markdown", &["txt", "md"])
+            .blocking_save_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| dialog_failure())?;
+    if let Some(path) = &picked {
+        remember_file(&state, path)?;
+    }
+    Ok(picked)
+}
+
+#[tauri::command]
+async fn file_read(state: State<'_, AppState>, path: String) -> Result<ReadFileResult, FileError> {
+    ensure_file_selected(&state, &path)?;
+    tauri::async_runtime::spawn_blocking(move || file_io::read_file(&path))
+        .await
+        .map_err(|_| FileError::new("write-failed", "The file could not be read."))?
+}
+
+#[tauri::command]
+async fn file_stat(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Option<file_io::FileMetadata>, FileError> {
+    ensure_file_selected(&state, &path)?;
+    tauri::async_runtime::spawn_blocking(move || file_io::stat_file(&path))
+        .await
+        .map_err(|_| FileError::new("write-failed", "The file could not be inspected."))?
+}
+
+#[tauri::command]
+async fn file_write(
+    state: State<'_, AppState>,
+    path: String,
+    contents: String,
+    expectation: WriteExpectation,
+) -> Result<file_io::FileMetadata, FileError> {
+    ensure_file_selected(&state, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        file_io::write_file(&path, &contents, &expectation)
+    })
+    .await
+    .map_err(|_| FileError::new("write-failed", "The file could not be written."))?
+}
+
 // ----- Lifecycle -----
 
 #[tauri::command]
@@ -284,6 +480,7 @@ fn restrict_permissions(_path: &Path, _mode: u32) -> std::io::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // A second launch must focus the existing workspace, never open a second
             // independent database/session.
@@ -302,6 +499,11 @@ pub fn run() {
 
             let database = directory.join(DATABASE_FILE);
             let store = Store::open(&database)?;
+            let allowed_files = store
+                .list_external_paths()?
+                .into_iter()
+                .map(PathBuf::from)
+                .collect::<HashSet<_>>();
             for suffix in ["", "-wal", "-shm"] {
                 let path = directory.join(format!("{DATABASE_FILE}{suffix}"));
                 if path.exists() {
@@ -311,6 +513,7 @@ pub fn run() {
 
             app.manage(AppState {
                 store: Mutex::new(store),
+                allowed_files: Mutex::new(allowed_files),
             });
             Ok(())
         })
@@ -318,6 +521,9 @@ pub fn run() {
             app_info,
             workspace_load,
             create_note_tab,
+            create_file_note_tab,
+            associate_note_file,
+            record_external_save,
             save_note,
             rename_note,
             save_tab_view,
@@ -329,6 +535,11 @@ pub fn run() {
             repair_workspace,
             load_settings,
             save_setting,
+            file_pick_open,
+            file_pick_save,
+            file_read,
+            file_stat,
+            file_write,
             exit_app,
             create_validation_record,
             get_validation_record,

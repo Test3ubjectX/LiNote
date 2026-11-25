@@ -1,4 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getFileService } from '../../lib/files';
+import { declineFileInteractions } from '../../lib/files/interactions';
+import type { FileInteractions } from '../../lib/files/interactions';
+import type { FileService } from '../../lib/files/types';
 import { getWorkspaceRepository } from '../../lib/persistence';
 import type { WorkspaceRepository } from '../../lib/persistence/repository';
 import type { PendingCloseRecord } from '../../lib/persistence/types';
@@ -18,7 +22,11 @@ export interface WorkspaceState {
   readonly closeRetentionMs: number;
   readonly recoveryWarnings: readonly string[];
   readonly lastError: string | null;
+  readonly notice: string | null;
   readonly addTab: () => Promise<boolean>;
+  readonly openFile: () => Promise<boolean>;
+  readonly importFile: () => Promise<boolean>;
+  readonly saveActiveTab: (saveAs?: boolean) => Promise<boolean>;
   readonly closeTab: (id: string) => Promise<void>;
   readonly closeOtherTabs: (id: string) => Promise<void>;
   readonly closeTabsToRight: (id: string) => Promise<void>;
@@ -39,10 +47,23 @@ export interface WorkspaceState {
   readonly flushAll: () => Promise<boolean>;
 }
 
+export interface WorkspaceOptions {
+  readonly fileService?: FileService;
+  readonly interactions?: FileInteractions;
+}
+
 export function useWorkspace(
   repository: WorkspaceRepository = getWorkspaceRepository(),
+  options: WorkspaceOptions = {},
 ): WorkspaceState {
-  const [controller] = useState(() => new WorkspaceController(repository));
+  const [controller] = useState(
+    () =>
+      new WorkspaceController(
+        repository,
+        options.fileService ?? getFileService(),
+        options.interactions ?? declineFileInteractions,
+      ),
+  );
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -57,6 +78,9 @@ export function useWorkspace(
   return {
     ...snapshot,
     addTab: () => controller.createTab(),
+    openFile: () => controller.openFile(),
+    importFile: () => controller.importFile(),
+    saveActiveTab: (saveAs = false) => controller.saveActiveTab(saveAs),
     closeTab: (id) => controller.closeTab(id),
     closeOtherTabs: (id) => controller.closeOtherTabs(id),
     closeTabsToRight: (id) => controller.closeTabsToRight(id),

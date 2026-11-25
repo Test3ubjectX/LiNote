@@ -1,4 +1,14 @@
 export type EditingMode = 'rich' | 'plain';
+export type ExternalFormat = 'txt' | 'md';
+
+/** Validated external file identity and conflict-detection metadata. */
+export interface ExternalFileAssociation {
+  readonly path: string;
+  readonly format: ExternalFormat;
+  readonly fingerprint: string;
+  readonly mtimeMs: number;
+  readonly sizeBytes: number;
+}
 
 export interface NoteRecord {
   readonly id: string;
@@ -11,6 +21,14 @@ export interface NoteRecord {
   readonly updatedAtMs: number;
   readonly lastAccessedAtMs: number;
   readonly isTemporary: boolean;
+  readonly externalPath: string | null;
+  readonly externalFormat: ExternalFormat | null;
+  readonly externalFingerprint: string | null;
+  readonly externalMtimeMs: number | null;
+  readonly externalSizeBytes: number | null;
+  readonly externalSavedAtMs: number | null;
+  /** Canonical revision that the external file reflects. */
+  readonly externalSavedRevision: number | null;
 }
 
 export interface ViewState {

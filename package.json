@@ -29,6 +29,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
     "lucide-react": "^1.80.0",
+    "markdown-it": "^14.3.3",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.2",
     "prosemirror-keymap": "^1.2.3",
@@ -47,6 +48,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.10",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",

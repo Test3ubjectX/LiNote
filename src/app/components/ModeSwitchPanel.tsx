@@ -136,7 +136,7 @@ export function ModeSwitchPanel() {
       </div>
 
       <details className="envelope">
-        <summary>View canonical .linote JSON</summary>
+        <summary>View canonical document JSON</summary>
         <pre>{serializeDocument(state.doc)}</pre>
       </details>
     </section>
