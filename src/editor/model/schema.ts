@@ -1,36 +1,93 @@
 import { Schema } from 'prosemirror-model';
-import type { MarkSpec, NodeSpec } from 'prosemirror-model';
+import type { DOMOutputSpec, Node as PMNode, MarkSpec, NodeSpec } from 'prosemirror-model';
+import { isSafeLinkHref } from './links';
+import {
+  fontFamilyStack,
+  isAlignment,
+  isFontFamilyId,
+  normalizeFontSize,
+  normalizeHexColour,
+  readableTextColour,
+} from './textStyle';
+import type { Alignment } from './textStyle';
 
 /**
- * Phase 0 schema for the editor proof of concept.
+ * Production LiNote schema (schema version 2).
  *
- * It intentionally mirrors a small ProseMirror/Tiptap subset instead of the final
- * LiNote schema: paragraphs, headings 1-3, flat bullet/ordered lists, and the marks
- * the product brief calls out (bold, italic, underline, link, colour, font size).
- * Nested lists and blockquotes are deliberately absent until Phase 2 defines how
- * plain-text reconciliation should treat them.
+ * Scope is deliberately narrow: paragraphs, headings 1-3, flat bullet/ordered
+ * lists, and inline marks the product actually offers. Nested lists, blockquotes,
+ * tables, and images are not added just because ProseMirror could support them.
  */
+function alignmentFromDom(node: HTMLElement): Alignment {
+  return isAlignment(node.style.textAlign) ? node.style.textAlign : 'left';
+}
+
+function paragraphDOM(node: PMNode): DOMOutputSpec {
+  const align = isAlignment(node.attrs['align']) ? node.attrs['align'] : 'left';
+  return align === 'left' ? ['p', 0] : ['p', { style: `text-align: ${align}` }, 0];
+}
+
+function headingDOM(node: PMNode): DOMOutputSpec {
+  const align = isAlignment(node.attrs['align']) ? node.attrs['align'] : 'left';
+  const tag = `h${String(node.attrs['level'])}`;
+  return align === 'left' ? [tag, 0] : [tag, { style: `text-align: ${align}` }, 0];
+}
+
+const alignAttrs = {
+  align: {
+    default: 'left',
+    validate: (value: unknown) => isAlignment(value),
+  },
+};
+
 const nodes: Record<string, NodeSpec> = {
   doc: {
     content: 'block+',
   },
   paragraph: {
+    attrs: alignAttrs,
     content: 'inline*',
     group: 'block',
-    parseDOM: [{ tag: 'p' }],
-    toDOM: () => ['p', 0],
+    parseDOM: [
+      {
+        tag: 'p',
+        getAttrs: (node) => (typeof node === 'string' ? false : { align: alignmentFromDom(node) }),
+      },
+    ],
+    toDOM: paragraphDOM,
   },
   heading: {
-    attrs: { level: { default: 1 } },
+    attrs: {
+      level: {
+        default: 1,
+        validate: (value: unknown) => value === 1 || value === 2 || value === 3,
+      },
+      ...alignAttrs,
+    },
     content: 'inline*',
     group: 'block',
     defining: true,
     parseDOM: [
-      { tag: 'h1', attrs: { level: 1 } },
-      { tag: 'h2', attrs: { level: 2 } },
-      { tag: 'h3', attrs: { level: 3 } },
+      {
+        tag: 'h1',
+        attrs: { level: 1 },
+        getAttrs: (node) =>
+          typeof node === 'string' ? false : { level: 1, align: alignmentFromDom(node) },
+      },
+      {
+        tag: 'h2',
+        attrs: { level: 2 },
+        getAttrs: (node) =>
+          typeof node === 'string' ? false : { level: 2, align: alignmentFromDom(node) },
+      },
+      {
+        tag: 'h3',
+        attrs: { level: 3 },
+        getAttrs: (node) =>
+          typeof node === 'string' ? false : { level: 3, align: alignmentFromDom(node) },
+      },
     ],
-    toDOM: (node) => [`h${String(node.attrs.level)}`, 0],
+    toDOM: headingDOM,
   },
   bullet_list: {
     content: 'list_item+',
@@ -46,7 +103,7 @@ const nodes: Record<string, NodeSpec> = {
     toDOM: () => ['ol', 0],
   },
   list_item: {
-    // Flat lists keep the projection model one line per item in Phase 0.
+    // Flat lists keep one projection line per item and avoid nested-list semantics.
     content: 'paragraph+',
     defining: true,
     parseDOM: [{ tag: 'li' }],
@@ -70,8 +127,14 @@ const marks: Record<string, MarkSpec> = {
     parseDOM: [{ tag: 'u' }],
     toDOM: () => ['u', 0],
   },
+  strike: {
+    parseDOM: [{ tag: 's' }, { tag: 'strike' }, { tag: 'del' }],
+    toDOM: () => ['s', 0],
+  },
   link: {
-    attrs: { href: {} },
+    attrs: {
+      href: { validate: (value: unknown) => isSafeLinkHref(value) },
+    },
     inclusive: false,
     parseDOM: [
       {
@@ -79,41 +142,104 @@ const marks: Record<string, MarkSpec> = {
         getAttrs: (node) => {
           if (typeof node === 'string') return false;
           const href = node.getAttribute('href');
-          return href ? { href } : false;
+          return isSafeLinkHref(href) ? { href } : false;
         },
       },
     ],
     toDOM: (mark) => [
       'a',
-      { href: String(mark.attrs.href), rel: 'noopener noreferrer', target: '_blank' },
+      {
+        href: String(mark.attrs['href']),
+        title: String(mark.attrs['href']),
+        rel: 'noopener noreferrer nofollow',
+        target: '_blank',
+      },
       0,
     ],
   },
   text_color: {
-    attrs: { color: {} },
+    attrs: {
+      color: { validate: (value: unknown) => normalizeHexColour(value) !== null },
+    },
     parseDOM: [
       {
         tag: 'span[style]',
         getAttrs: (node) => {
           if (typeof node === 'string') return false;
-          return node.style.color ? { color: node.style.color } : false;
+          const color = normalizeHexColour(node.style.color);
+          return color ? { color } : false;
         },
       },
     ],
-    toDOM: (mark) => ['span', { style: `color: ${String(mark.attrs.color)}` }, 0],
+    toDOM: (mark) => [
+      'span',
+      { style: `color: ${normalizeHexColour(mark.attrs['color']) ?? '#000000'}` },
+      0,
+    ],
+  },
+  highlight: {
+    attrs: {
+      color: {
+        default: '#fef08a',
+        validate: (value: unknown) => normalizeHexColour(value) !== null,
+      },
+    },
+    parseDOM: [
+      {
+        tag: 'span[style]',
+        getAttrs: (node) => {
+          if (typeof node === 'string') return false;
+          const color = normalizeHexColour(node.style.backgroundColor);
+          return color ? { color } : false;
+        },
+      },
+      { tag: 'mark' },
+    ],
+    toDOM: (mark) => {
+      const background = normalizeHexColour(mark.attrs['color']) ?? '#fef08a';
+      return [
+        'span',
+        {
+          style: `background-color: ${background}; color: ${readableTextColour(background)}`,
+          class: 'linote-highlight',
+        },
+        0,
+      ];
+    },
+  },
+  font_family: {
+    attrs: {
+      family: {
+        default: 'sans',
+        validate: (value: unknown) => isFontFamilyId(value),
+      },
+    },
+    parseDOM: [],
+    toDOM: (mark) => [
+      'span',
+      { style: `font-family: ${fontFamilyStack(mark.attrs['family'])}` },
+      0,
+    ],
   },
   font_size: {
-    attrs: { size: {} },
+    attrs: {
+      size: { validate: (value: unknown) => normalizeFontSize(value) !== null },
+    },
     parseDOM: [
       {
         tag: 'span[style]',
         getAttrs: (node) => {
           if (typeof node === 'string') return false;
-          return node.style.fontSize ? { size: node.style.fontSize } : false;
+          const size = normalizeFontSize(node.style.fontSize);
+          return size ? { size } : false;
         },
       },
     ],
-    toDOM: (mark) => ['span', { style: `font-size: ${String(mark.attrs.size)}` }, 0],
+    toDOM: (mark) => [
+      'span',
+      { style: `font-size: ${normalizeFontSize(mark.attrs['size']) ?? '15px'}` },
+      0,
+    ],
   },
 };
 
@@ -124,7 +250,10 @@ export const MARK_NAMES = [
   'bold',
   'italic',
   'underline',
+  'strike',
   'link',
   'text_color',
+  'highlight',
+  'font_family',
   'font_size',
 ] as const;

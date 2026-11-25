@@ -1,42 +1,45 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { StatusBar } from './StatusBar';
-import type { PlaceholderTab } from '../workspace/usePlaceholderTabs';
 
-const saved: PlaceholderTab = { id: 'saved', title: 'Saved note', unsaved: false };
-const unsaved: PlaceholderTab = { id: 'unsaved', title: 'Draft', unsaved: true };
+const statistics = { line: 3, column: 7, words: 12, characters: 66 };
 
 describe('StatusBar', () => {
-  it('renders document placeholders and a saved state', () => {
-    render(<StatusBar tab={saved} />);
+  it('renders accurate editor values and the temporary note state', () => {
+    render(<StatusBar hasNote mode="rich" statistics={statistics} zoom={100} dirty={false} />);
 
     const bar = screen.getByTestId('status-bar');
-    expect(bar).toHaveTextContent('Ln 1, Col 1');
-    expect(bar).toHaveTextContent('Words 0');
-    expect(bar).toHaveTextContent('Characters 0');
+    expect(bar).toHaveTextContent('Rich text');
+    expect(bar).toHaveTextContent('Ln 3, Col 7');
+    expect(bar).toHaveTextContent('Words 12');
+    expect(bar).toHaveTextContent('Characters 66');
     expect(bar).toHaveTextContent('UTF-8');
     expect(bar).toHaveTextContent('100%');
-    expect(bar).toHaveTextContent('Saved locally');
-    expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'success');
+    expect(bar).toHaveTextContent('Temporary note');
+    expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'neutral');
   });
 
-  it('shows unsaved changes for a draft tab', () => {
-    render(<StatusBar tab={unsaved} />);
+  it('shows plain mode, zoom, and unsaved changes', () => {
+    render(<StatusBar hasNote mode="plain" statistics={statistics} zoom={120} dirty />);
 
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Unsaved changes');
-    expect(screen.getByTestId('status-bar').querySelector('.status-save')).toHaveAttribute(
-      'data-tone',
-      'warning',
-    );
+    const bar = screen.getByTestId('status-bar');
+    expect(bar).toHaveTextContent('Plain text');
+    expect(bar).toHaveTextContent('120%');
+    expect(bar).toHaveTextContent('Unsaved changes');
+    expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'warning');
   });
 
   it('shows an empty state when no note is open', () => {
-    render(<StatusBar tab={null} />);
+    render(
+      <StatusBar
+        hasNote={false}
+        mode="rich"
+        statistics={{ line: 1, column: 1, words: 0, characters: 0 }}
+        zoom={100}
+        dirty={false}
+      />,
+    );
 
     expect(screen.getByTestId('status-bar')).toHaveTextContent('No note open');
-    expect(screen.getByTestId('status-bar').querySelector('.status-save')).toHaveAttribute(
-      'data-tone',
-      'neutral',
-    );
   });
 });

@@ -68,11 +68,11 @@ describe('LiNote application shell', () => {
     render(<App />);
 
     expect(screen.getByRole('tablist', { name: 'Open notes' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Meeting notes, unsaved changes' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Meeting notes' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Unsaved changes');
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Temporary note');
   });
 
   it('selects, closes, and adds placeholder tabs without persistence', async () => {
@@ -84,13 +84,13 @@ describe('LiNote application shell', () => {
       'aria-selected',
       'true',
     );
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Saved locally');
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Temporary note');
 
     await user.click(screen.getByLabelText('Close Ideas for later'));
     expect(screen.queryByRole('tab', { name: 'Ideas for later' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'New tab' }));
-    const newTab = screen.getByRole('tab', { name: 'Untitled note, unsaved changes' });
+    const newTab = screen.getByRole('tab', { name: 'Untitled note' });
     expect(newTab).toHaveAttribute('aria-selected', 'true');
 
     while (screen.queryAllByLabelText(/^Close /).length > 0) {
@@ -105,6 +105,38 @@ describe('LiNote application shell', () => {
     const editor = screen.getByTestId('editor-workspace');
     await user.click(within(editor).getByRole('button', { name: 'New tab' }));
     expect(screen.getByRole('tab', { name: /Untitled note/ })).toBeInTheDocument();
+  });
+
+  it('mounts the canonical rich-text editor and switches modes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Rich text');
+
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+
+    expect(screen.getByRole('textbox', { name: 'Plain-text editor' })).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Plain text');
+    expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Rich' }));
+
+    expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Rich text');
+  });
+
+  it('zooms the editor from the View menu without changing the interface scale', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Zoom in/ }));
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('110%');
+
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Reset zoom/ }));
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('100%');
   });
 
   it('adds a tab from the File menu', async () => {

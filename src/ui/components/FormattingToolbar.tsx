@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -13,40 +14,112 @@ import {
   Strikethrough,
   Underline,
 } from 'lucide-react';
+import type { EditorState, Transaction } from 'prosemirror-state';
 import { ColourPicker } from './ColourPicker';
+import { ModeSwitch } from './ModeSwitch';
 import { Separator } from './Separator';
 import { ToolbarButton } from './ToolbarButton';
+import {
+  clearInlineMark,
+  currentAlignment,
+  currentBlockStyle,
+  currentFontFamily,
+  currentFontSize,
+  currentHighlightColour,
+  currentTextColour,
+  isInList,
+  markPresence,
+  markTypes,
+  setAlignment,
+  setBlockStyle,
+  setInlineMark,
+  toggleBold,
+  toggleItalic,
+  toggleList,
+  toggleStrike,
+  toggleUnderline,
+} from '../../editor/commands';
+import { FONT_FAMILIES, FONT_SIZES } from '../../editor/model/textStyle';
+import type { EditingMode } from '../workspace/useWorkspace';
 
-type Alignment = 'left' | 'center' | 'right';
-type Mark =
-  'bold' | 'italic' | 'underline' | 'strikethrough' | 'link' | 'bulletList' | 'orderedList';
+interface FormattingToolbarProps {
+  readonly state: EditorState | null;
+  readonly mode: EditingMode;
+  readonly onDispatch: (transaction: Transaction) => void;
+  readonly onFocusEditor: () => void;
+  readonly onOpenLink: () => void;
+  readonly onModeChange: (mode: EditingMode) => void;
+}
 
-const INITIAL_MARKS: Record<Mark, boolean> = {
-  bold: true,
-  italic: false,
-  underline: false,
-  strikethrough: false,
-  link: false,
-  bulletList: false,
-  orderedList: false,
-};
+function presenceToPressed(presence: ReturnType<typeof markPresence>): boolean | 'mixed' {
+  if (presence === 'active') return true;
+  if (presence === 'mixed') return 'mixed';
+  return false;
+}
 
-/**
- * Visual-only formatting controls for Phase 1. Toggling changes the control's own
- * pressed state; it never touches a document because no editor exists yet. The
- * "Preview" badge makes that boundary visible.
- */
-export function FormattingToolbar() {
-  const [marks, setMarks] = useState<Record<Mark, boolean>>(INITIAL_MARKS);
-  const [alignment, setAlignment] = useState<Alignment>('left');
-  const [fontFamily, setFontFamily] = useState('sans');
-  const [fontSize, setFontSize] = useState('14');
-  const [heading, setHeading] = useState('normal');
-  const [textColour, setTextColour] = useState('#1c2430');
-  const [highlightColour, setHighlightColour] = useState('#fef08a');
+export function FormattingToolbar({
+  state,
+  mode,
+  onDispatch,
+  onFocusEditor,
+  onOpenLink,
+  onModeChange,
+}: FormattingToolbarProps) {
+  const [lastTextColour, setLastTextColour] = useState('#1c2430');
+  const [lastHighlight, setLastHighlight] = useState('#fef08a');
 
-  function toggle(mark: Mark) {
-    setMarks((current) => ({ ...current, [mark]: !current[mark] }));
+  const richEnabled = mode === 'rich' && state !== null;
+  const disabled = !richEnabled;
+
+  function run(command: ReturnType<typeof toggleBold>) {
+    if (!state || !richEnabled) return;
+    if (command(state, (transaction) => onDispatch(transaction))) onFocusEditor();
+  }
+
+  const active = {
+    bold: state ? markPresence(state, markTypes.bold) : 'inactive',
+    italic: state ? markPresence(state, markTypes.italic) : 'inactive',
+    underline: state ? markPresence(state, markTypes.underline) : 'inactive',
+    strike: state ? markPresence(state, markTypes.strike) : 'inactive',
+    link: state ? markPresence(state, markTypes.link) : 'inactive',
+    fontFamily: state ? currentFontFamily(state) : null,
+    fontSize: state ? currentFontSize(state) : null,
+    blockStyle: state ? currentBlockStyle(state) : 'normal',
+    alignment: state ? currentAlignment(state) : 'left',
+    bulletList: state ? isInList(state, 'bullet_list') : false,
+    orderedList: state ? isInList(state, 'ordered_list') : false,
+    inList: state ? isInList(state) : false,
+    textColour: state ? currentTextColour(state) : null,
+    highlight: state ? currentHighlightColour(state) : null,
+    textColourMixed: state ? markPresence(state, markTypes.textColor) === 'mixed' : false,
+    highlightMixed: state ? markPresence(state, markTypes.highlight) === 'mixed' : false,
+    fontFamilyMixed: state ? markPresence(state, markTypes.fontFamily) === 'mixed' : false,
+    fontSizeMixed: state ? markPresence(state, markTypes.fontSize) === 'mixed' : false,
+  };
+
+  const textColour = active.textColour ?? lastTextColour;
+  const highlight = active.highlight ?? lastHighlight;
+  const sizeValue = active.fontSize ?? '';
+  const sizeOptions = [...FONT_SIZES.map((size) => `${size}px`)];
+  if (sizeValue && !sizeOptions.includes(sizeValue)) sizeOptions.push(sizeValue);
+  const familyValue = active.fontFamilyMixed ? '__mixed' : (active.fontFamily ?? '');
+  const formattedSizeValue = active.fontSizeMixed ? '__mixed' : sizeValue;
+
+  function toolbarButton(
+    label: string,
+    icon: ReactNode,
+    pressed: boolean | 'mixed',
+    onClick: () => void,
+  ) {
+    return (
+      <ToolbarButton
+        label={label}
+        icon={icon}
+        pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+      />
+    );
   }
 
   return (
@@ -57,30 +130,30 @@ export function FormattingToolbar() {
       data-testid="formatting-toolbar"
     >
       <div className="toolbar-group">
-        <ToolbarButton
-          label="Bold"
-          icon={<Bold size={15} aria-hidden="true" />}
-          pressed={marks.bold}
-          onClick={() => toggle('bold')}
-        />
-        <ToolbarButton
-          label="Italic"
-          icon={<Italic size={15} aria-hidden="true" />}
-          pressed={marks.italic}
-          onClick={() => toggle('italic')}
-        />
-        <ToolbarButton
-          label="Underline"
-          icon={<Underline size={15} aria-hidden="true" />}
-          pressed={marks.underline}
-          onClick={() => toggle('underline')}
-        />
-        <ToolbarButton
-          label="Strikethrough"
-          icon={<Strikethrough size={15} aria-hidden="true" />}
-          pressed={marks.strikethrough}
-          onClick={() => toggle('strikethrough')}
-        />
+        {toolbarButton(
+          'Bold',
+          <Bold size={15} aria-hidden="true" />,
+          presenceToPressed(active.bold),
+          () => run(toggleBold()),
+        )}
+        {toolbarButton(
+          'Italic',
+          <Italic size={15} aria-hidden="true" />,
+          presenceToPressed(active.italic),
+          () => run(toggleItalic()),
+        )}
+        {toolbarButton(
+          'Underline',
+          <Underline size={15} aria-hidden="true" />,
+          presenceToPressed(active.underline),
+          () => run(toggleUnderline()),
+        )}
+        {toolbarButton(
+          'Strikethrough',
+          <Strikethrough size={15} aria-hidden="true" />,
+          presenceToPressed(active.strike),
+          () => run(toggleStrike()),
+        )}
       </div>
 
       <Separator />
@@ -89,14 +162,24 @@ export function FormattingToolbar() {
         <ColourPicker
           label="Text colour"
           value={textColour}
+          disabled={disabled}
+          mixed={active.textColourMixed}
           icon={<Palette size={14} aria-hidden="true" />}
-          onChange={setTextColour}
+          onChange={(colour) => {
+            setLastTextColour(colour);
+            run(setInlineMark(markTypes.textColor, { color: colour }));
+          }}
         />
         <ColourPicker
           label="Highlight colour"
-          value={highlightColour}
+          value={highlight}
+          disabled={disabled}
+          mixed={active.highlightMixed}
           icon={<Highlighter size={14} aria-hidden="true" />}
-          onChange={setHighlightColour}
+          onChange={(colour) => {
+            setLastHighlight(colour);
+            run(setInlineMark(markTypes.highlight, { color: colour }));
+          }}
         />
       </div>
 
@@ -107,23 +190,47 @@ export function FormattingToolbar() {
           className="toolbar-select select-font"
           aria-label="Font family"
           title="Font family"
-          value={fontFamily}
-          onChange={(event) => setFontFamily(event.target.value)}
+          value={familyValue}
+          disabled={disabled}
+          onChange={(event) => {
+            const family = event.target.value;
+            if (!family) run(clearInlineMark(markTypes.fontFamily));
+            else run(setInlineMark(markTypes.fontFamily, { family }));
+          }}
         >
-          <option value="sans">Sans</option>
-          <option value="serif">Serif</option>
-          <option value="mono">Mono</option>
+          <option value="">Default</option>
+          {active.fontFamilyMixed && (
+            <option value="__mixed" disabled>
+              Mixed
+            </option>
+          )}
+          {FONT_FAMILIES.map((family) => (
+            <option key={family.id} value={family.id}>
+              {family.label}
+            </option>
+          ))}
         </select>
         <select
           className="toolbar-select select-size"
           aria-label="Font size"
           title="Font size"
-          value={fontSize}
-          onChange={(event) => setFontSize(event.target.value)}
+          value={formattedSizeValue}
+          disabled={disabled}
+          onChange={(event) => {
+            const size = event.target.value;
+            if (!size) run(clearInlineMark(markTypes.fontSize));
+            else run(setInlineMark(markTypes.fontSize, { size }));
+          }}
         >
-          {['12', '14', '16', '18', '24', '32'].map((size) => (
+          <option value="">Auto</option>
+          {active.fontSizeMixed && (
+            <option value="__mixed" disabled>
+              Mixed
+            </option>
+          )}
+          {sizeOptions.map((size) => (
             <option key={size} value={size}>
-              {size}
+              {size.replace('px', '')}
             </option>
           ))}
         </select>
@@ -131,8 +238,14 @@ export function FormattingToolbar() {
           className="toolbar-select select-heading"
           aria-label="Paragraph style"
           title="Paragraph style"
-          value={heading}
-          onChange={(event) => setHeading(event.target.value)}
+          value={active.blockStyle}
+          disabled={disabled || active.inList}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'normal' || value === 'h1' || value === 'h2' || value === 'h3') {
+              run(setBlockStyle(value));
+            }
+          }}
         >
           <option value="normal">Normal</option>
           <option value="h1">Heading 1</option>
@@ -144,55 +257,50 @@ export function FormattingToolbar() {
       <Separator />
 
       <div className="toolbar-group">
-        <ToolbarButton
-          label="Bulleted list"
-          icon={<List size={15} aria-hidden="true" />}
-          pressed={marks.bulletList}
-          onClick={() => toggle('bulletList')}
-        />
-        <ToolbarButton
-          label="Numbered list"
-          icon={<ListOrdered size={15} aria-hidden="true" />}
-          pressed={marks.orderedList}
-          onClick={() => toggle('orderedList')}
-        />
-        <ToolbarButton
-          label="Insert link"
-          icon={<Link2 size={15} aria-hidden="true" />}
-          pressed={marks.link}
-          onClick={() => toggle('link')}
-        />
+        {toolbarButton(
+          'Bulleted list',
+          <List size={15} aria-hidden="true" />,
+          active.bulletList,
+          () => run(toggleList('bullet')),
+        )}
+        {toolbarButton(
+          'Numbered list',
+          <ListOrdered size={15} aria-hidden="true" />,
+          active.orderedList,
+          () => run(toggleList('ordered')),
+        )}
+        {toolbarButton(
+          'Insert link',
+          <Link2 size={15} aria-hidden="true" />,
+          presenceToPressed(active.link),
+          onOpenLink,
+        )}
       </div>
 
       <Separator />
 
       <div className="toolbar-group">
-        <ToolbarButton
-          label="Align left"
-          icon={<AlignLeft size={15} aria-hidden="true" />}
-          pressed={alignment === 'left'}
-          onClick={() => setAlignment('left')}
-        />
-        <ToolbarButton
-          label="Align centre"
-          icon={<AlignCenter size={15} aria-hidden="true" />}
-          pressed={alignment === 'center'}
-          onClick={() => setAlignment('center')}
-        />
-        <ToolbarButton
-          label="Align right"
-          icon={<AlignRight size={15} aria-hidden="true" />}
-          pressed={alignment === 'right'}
-          onClick={() => setAlignment('right')}
-        />
+        {toolbarButton(
+          'Align left',
+          <AlignLeft size={15} aria-hidden="true" />,
+          active.alignment === 'left',
+          () => run(setAlignment('left')),
+        )}
+        {toolbarButton(
+          'Align centre',
+          <AlignCenter size={15} aria-hidden="true" />,
+          active.alignment === 'center',
+          () => run(setAlignment('center')),
+        )}
+        {toolbarButton(
+          'Align right',
+          <AlignRight size={15} aria-hidden="true" />,
+          active.alignment === 'right',
+          () => run(setAlignment('right')),
+        )}
       </div>
 
-      <span
-        className="toolbar-preview"
-        title="Formatting controls are visual placeholders until the Phase 2 editor is connected"
-      >
-        Preview
-      </span>
+      <ModeSwitch mode={mode} onChange={onModeChange} />
     </div>
   );
 }

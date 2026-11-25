@@ -2,7 +2,7 @@
 
 LiNote should feel familiar and quick, drawing primarily from Windows Notepad's tabbed workflow while using a modern Linux desktop visual style. The interface keeps the note as the focus. See [README.md](README.md) for product scope and [ARCHITECTURE.md](ARCHITECTURE.md) for UI boundaries.
 
-Phase 1 implements the design system and application shell. The editor placeholder is intentional; page chrome must already be stable when the real editor arrives in Phase 2.
+Phases 1–2 implement the design system, application shell, and production rich/plain editor. The editor is the centrepiece; chrome stays quiet and stable while writing.
 
 ## Layout
 
@@ -84,7 +84,10 @@ Body UI text is 13px. Menus and toolbar labels are 12px. Status bar text is 11px
 - **Tabs:** 33px tall inside a 38px strip, 96–220px wide, rounded top corners, white editor surface for the active tab, 2px accent line on the active tab, orange dot for unsaved changes. Close icons are always present but restrained until hover/focus.
 - **Menu bar:** 34px, text triggers, 26px hover pills, dropdowns with 8px radius, 244px minimum width, 30px rows, right-aligned shortcut labels, and dividers that group related commands. Disabled commands keep readable labels and are not colour-only signals.
 - **Formatting toolbar:** 40px, grouped icon buttons of 24px, vertical separators, compact native selects, colour swatches, and a `Preview` marker. It scrolls horizontally rather than growing taller.
-- **Editor:** no inner card border. A single centered writing column, generous top/side padding, and a muted empty-state hint. The editor background is the largest visual area.
+- **Editor:** no inner card border or focus rectangle around the page. A single centred writing column (max 840px), generous top/side padding, 15px body text with relaxed leading, and a subtle “Start typing…” placeholder on the empty first paragraph. Headings scale relative to the body; lists use standard markers. The editor background is the largest visual area.
+- **Mode switch:** a compact Rich/Plain segmented control pinned to the right edge of the formatting toolbar. It remains visible while the toolbar scrolls and never triggers formatting itself. Plain mode uses the same writing column and default font with no formatting decorations.
+- **Link dialog:** a small modal with a labelled URL field, validation message, and Apply/Cancel/Remove actions. Only http, https, and mailto links are accepted; unsafe schemes show an inline error.
+- **Selection:** accent-tinted selection at 28% opacity, readable in both themes. Inline highlights compute a contrasting foreground so pale highlights do not inherit light dark-theme text.
 - **Status bar:** 26px, 11px secondary text, subtle top border, thin dividers, and a coloured status dot plus text for save state.
 - **Appearance popover:** 286px panel, segmented theme control, preset accent swatches, and a native colour input for custom accents.
 
@@ -111,13 +114,25 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 - `prefers-reduced-motion` removes transitions without removing state changes.
 - Hit areas are at least 24px; primary controls are 26–30px. Nothing is oversized for a desktop application.
 
-## Phase 1 boundaries
+## Editor presentation and interaction
 
-- Formatting controls change only their own visual state and are marked `Preview`; they are not connected to a document.
-- Tabs and `+` create/close/select placeholder tabs in memory only. No note is persisted or restored.
-- Menus expose planned commands as disabled except “New tab” and “Appearance…”.
-- The Phase 0 editor/database prototype lives at `#/prototype`, is lazy-loaded, and is not part of the production shell.
+- **Writing focus:** no sidebar, no panels, no card chrome around text. The toolbar is 40px and the status bar 26px; everything else belongs to the document.
+- **Typographies:** UI text is 13px; document text is 15px with 1.65 leading. Headings are 1.7em/1.4em/1.18em. Font-family marks use bundled/distro-safe stacks (Noto/DejaVu/system), never assume a specific font exists.
+- **Empty document:** a single muted “Start typing…” placeholder inside the first paragraph. It is not a setup screen, illustration, or large hero.
+- **Formatting state:** selection-aware active/inactive/mixed states are required. Mixed marks use `aria-pressed="mixed"`; mixed colours use a dashed indicator; mixed font values show a disabled “Mixed” option. The toolbar must never display stale state.
+- **Mode clarity:** Rich/Plain is always visible in the toolbar and repeated textually in the status bar. Switching does not reset the document, scroll to the top, or add formatting to plain text.
+- **Plain mode:** plain text only, no Markdown/HTML decoration, same margins and font size as rich mode, native textarea selection and undo.
+- **Status bar:** 1-based line/column, word and character counts, mode, UTF-8, zoom, and a non-misleading save state (“Temporary note”, “Unsaved changes”, “No note open”). Never say “Saved locally” when no persistence exists.
+- **Zoom:** affects editor content only (50–200%, 10% steps) and never changes font marks. Controls live in View and Ctrl+=/−/0.
+- **Keyboard:** focus is always visible on controls; the writing caret is the focus indicator in the text surface. Tab order follows chrome then editor. Shortcuts are documented in README/architecture; menus remain keyboard accessible.
+
+## Phase boundaries
+
+- Rich/plain editing, selection-aware toolbar, history, statistics, links, and zoom are implemented.
+- Tabs and `+` still create/close/select in-memory sessions only; no note is persisted or restored.
+- Menus expose planned commands as disabled except New tab, Appearance, Undo/Redo when available, and zoom.
+- The Phase 0 editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
 
 ## Acceptance review
 
-Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Phase 1 reviewed a native light screenshot plus dark and 640×480 previews; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Phase 2 reviewed native light rendering plus formatted light/dark and 640×480 Chromium previews; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).

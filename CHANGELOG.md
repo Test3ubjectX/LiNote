@@ -4,6 +4,24 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+### Added — Phase 2 editor
+
+- Production rich-text editor built directly on ProseMirror with paragraphs, headings, flat lists, bold/italic/underline/strikethrough, links, text colour, highlight, font family/size, and text alignment.
+- Real plain-text editing mode using the validated line → token → character reconciliation engine; mode switches do not destructively replace the canonical document, and caret position maps both ways.
+- Selection-aware formatting toolbar with active/inactive/mixed states and a visible Rich/Plain mode switch.
+- Keyboard shortcuts (Ctrl+B/I/U/Z/Y/A/K and Ctrl+Shift+7/8), list editing, undo/redo, validated link dialog with safe-scheme enforcement, and no in-editor link navigation.
+- Real status values: block line/column in Unicode code points, Unicode-aware word count, code-point character count, mode, UTF-8, zoom, and editor-dirty state.
+- Per-tab in-memory editing sessions with independent documents, selection, mode, zoom, and history; zoom 50–200% affects editor content only.
+- Schema v2 with backward-compatible reading of v1 documents and rejection of unknown versions, unsafe links, and invalid attributes.
+- 5,000-word performance benchmark and expanded Chromium editing flows.
+
+### Validated — Phase 2
+
+- TypeScript, ESLint, Prettier, 142 Vitest tests, 14 Playwright tests, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build pass.
+- Native Tauri window launched with the production editor; formatted light/dark and narrow layouts visually inspected.
+- A dark-theme highlight contrast defect was found during visual review and fixed with computed foreground colour.
+- No new Tauri permissions; editor links accept only http/https/mailto and unsafe `.linote` links are rejected.
+
 ### Added — Phase 1 interface
 
 - Complete application shell: top tab bar, File/Edit/View/Format/Help menu bar, compact formatting toolbar, central editor workspace, and bottom status bar with no sidebar.
@@ -33,7 +51,7 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 
 ### Deferred
 
-- Debian clean-install validation, AppImage/RPM/DEB packaging, numeric performance budgets, native-window E2E automation, `.linote` migrations, and migration of appearance preferences into SQLite. See D-018 and the Phase 2–7 plan.
+- Persistence, autosave, session restore, file operations, Debian clean-install validation, AppImage/RPM/DEB packaging, native-window E2E automation, `.linote` migrations, and migration of appearance preferences into SQLite. See D-018 and the Phase 3–7 plan.
 
 ## [0.1.0] — Unreleased
 

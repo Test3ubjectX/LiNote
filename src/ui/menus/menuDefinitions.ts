@@ -23,10 +23,34 @@ export interface MenuDefinition {
 interface MenuFactoryOptions {
   readonly onNewTab: () => void;
   readonly onOpenAppearance: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly onZoomIn: () => void;
+  readonly onZoomOut: () => void;
+  readonly onZoomReset: () => void;
+  readonly zoom: number;
 }
 
 function disabledItem(id: string, label: string, shortcut?: string): MenuItemDefinition {
   return { kind: 'item', id, label, shortcut, disabled: true };
+}
+
+function actionItem(
+  id: string,
+  label: string,
+  onSelect: () => void,
+  options: { shortcut?: string; disabled?: boolean } = {},
+): MenuItemDefinition {
+  return {
+    kind: 'item',
+    id,
+    label,
+    shortcut: options.shortcut,
+    disabled: options.disabled,
+    onSelect,
+  };
 }
 
 function separator(id: string): MenuSeparatorDefinition {
@@ -41,6 +65,14 @@ function separator(id: string): MenuSeparatorDefinition {
 export function createMenuDefinitions({
   onNewTab,
   onOpenAppearance,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
+  zoom,
 }: MenuFactoryOptions): MenuDefinition[] {
   return [
     {
@@ -71,8 +103,8 @@ export function createMenuDefinitions({
       id: 'edit',
       label: 'Edit',
       entries: [
-        disabledItem('edit-undo', 'Undo', 'Ctrl+Z'),
-        disabledItem('edit-redo', 'Redo', 'Ctrl+Y'),
+        actionItem('edit-undo', 'Undo', onUndo, { shortcut: 'Ctrl+Z', disabled: !canUndo }),
+        actionItem('edit-redo', 'Redo', onRedo, { shortcut: 'Ctrl+Y', disabled: !canRedo }),
         separator('edit-separator-1'),
         disabledItem('edit-cut', 'Cut', 'Ctrl+X'),
         disabledItem('edit-copy', 'Copy', 'Ctrl+C'),
@@ -94,9 +126,12 @@ export function createMenuDefinitions({
           onSelect: onOpenAppearance,
         },
         separator('view-separator-1'),
-        disabledItem('view-zoom-in', 'Zoom in', 'Ctrl++'),
-        disabledItem('view-zoom-out', 'Zoom out', 'Ctrl+-'),
-        disabledItem('view-zoom-reset', 'Reset zoom', 'Ctrl+0'),
+        actionItem('view-zoom-in', 'Zoom in', onZoomIn, { shortcut: 'Ctrl++' }),
+        actionItem('view-zoom-out', 'Zoom out', onZoomOut, { shortcut: 'Ctrl+-' }),
+        actionItem('view-zoom-reset', `Reset zoom (${zoom}%)`, onZoomReset, {
+          shortcut: 'Ctrl+0',
+          disabled: zoom === 100,
+        }),
         separator('view-separator-2'),
         disabledItem('view-status-bar', 'Status bar'),
       ],

@@ -2,7 +2,7 @@
 
 LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. It is designed around a simple tabbed workflow, automatic local persistence, and optional rich-text formatting without growing into a full word processor.
 
-> **Project status: Phase 1 complete — design system and application shell.** The repository contains a working Tauri 2 + React + Rust application with a polished, themeable main interface, a validated SQLite path, and a tested rich/plain document-model prototype. The editor itself is still a Phase 2 deliverable, and no release exists. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Project status: Phase 2 complete — document editor and editing engine.** The application now has a functional rich-text editor, a real plain-text editing mode that preserves mappable formatting, selection-aware formatting, keyboard shortcuts, undo/redo, links, statistics, and zoom. Document persistence and session restoration are still Phase 3 work, and no release exists. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Product scope
 
@@ -24,28 +24,39 @@ Phase 0 validated the proposed stack on Fedora Linux 44 (x86_64):
 | Frontend | React | 19.3.1 |
 | Language | TypeScript (strict) | 6.0.3 |
 | Frontend tooling | Vite | 8.3.8 |
-| Document model | ProseMirror | `prosemirror-model` 1.25.13 |
+| Editor / document model | ProseMirror | view 1.44.0, model 1.25.13, state 1.4.4, commands 1.7.2, keymap 1.2.3, schema-list 1.6.1 |
 | Local database | SQLite via `rusqlite` (`bundled`) | 0.43.0 / SQLite 3.51.2 |
 | Icons | Lucide React | 1.80.0 |
 | Unit tests | Vitest + Testing Library | 5.1.1 |
 | Browser smoke tests | Playwright | 1.65.1 |
 | Backend tests | Cargo test | Rust 1.100.0 |
 
-Tiptap is still the intended editor UI layer in Phase 2; Phase 0 validated the underlying ProseMirror document schema and transactions directly. Decisions and consequences are recorded in [DECISIONS.md](DECISIONS.md).
+The production editor uses raw ProseMirror rather than Tiptap so the validated custom schema and reconciliation engine remain the single canonical model (D-025). Decisions and consequences are recorded in [DECISIONS.md](DECISIONS.md).
+
+## What works in this build
+
+- Rich-text editing with paragraphs, headings 1–3, flat bullet/ordered lists, bold, italic, underline, strikethrough, links, text colour, highlight, font family, font size, and alignment.
+- A real plain-text mode. Switching back reconciles edits into the canonical document and preserves formatting/alignment where the mapping is unambiguous; no-edit switches are exact no-ops.
+- Selection-aware toolbar, Ctrl+B/I/U/Z/Y/A/K, Ctrl+Shift+7/8 lists, undo/redo, validated link dialog, and zoom (50–200%).
+- Accurate block line/column (Unicode code points), word and character counts, mode, UTF-8, and editor-dirty status.
+- Independent in-memory documents, selection, history, and zoom per tab. **Nothing is persisted yet:** reloading or closing the app loses content, and pending plain-text drafts are lost if the process ends before switching back.
+- Not yet: file open/save/export, autosave, session restoration, tab reorder/rename/undo-close, printing, or updates.
 
 ## Interface preview
 
-![LiNote light theme in the native Tauri window](docs/screenshots/linote-light-native.png)
+![LiNote rich-text editor in the light theme](docs/screenshots/linote-editor-light-preview.png)
 
-*Native Tauri window on Fedora 44, light theme. The editor surface is a Phase 1 placeholder.*
+*Rich-text editor with heading, list, bold, italic, highlight, and link, captured from the Chromium preview.*
 
-![LiNote dark theme with a violet accent](docs/screenshots/linote-dark-preview.png)
+![LiNote rich-text editor in the dark theme](docs/screenshots/linote-editor-dark-preview.png)
 
-*Dark theme with the violet accent, captured from the Chromium preview; the same UI renders in WebKitGTK.*
+*Dark theme with the violet accent. Highlight foreground contrast is computed independently of theme.*
 
-![LiNote at 640×480](docs/screenshots/linote-narrow-preview.png)
+![LiNote editor at 640×480](docs/screenshots/linote-editor-narrow-preview.png)
 
-*Narrow 640×480 layout: tabs, menus, and status bar remain visible; the toolbar scrolls horizontally.*
+*Narrow 640×480 layout: tabs, menus, mode switch, and status bar remain visible; the toolbar scrolls horizontally.*
+
+The native Tauri window was also launched and inspected in WebKitGTK: [native light screenshot](docs/screenshots/linote-editor-native-light.png).
 
 ## Documentation index
 
@@ -122,7 +133,7 @@ The desktop app creates its database at the Tauri application data directory, no
 ~/.local/share/dev.linote.app/linote.db
 ```
 
-The directory is created with mode `0700` and the database file with `0600` on Unix. Notes are unencrypted by product decision; protection relies on your OS account and filesystem permissions.
+The directory is created with mode `0700` and the database file with `0600` on Unix. The database currently contains only the Phase 0 validation table; Phase 2 notes live in memory and are not written to disk. Appearance preferences are stored in WebKit local storage. Notes are unencrypted by product decision; protection will rely on your OS account and filesystem permissions.
 
 ## Project layout
 
@@ -132,10 +143,13 @@ src/ui/components/      Shell regions and reusable controls
 src/ui/menus/           Menu definitions and enabled/disabled policy
 src/ui/styles/          Design tokens, base reset, shell and control styles
 src/ui/theme/           Appearance service, provider, selector
-src/ui/workspace/       In-memory placeholder tabs
+src/ui/workspace/       In-memory per-tab editor sessions and mode transitions
 src/dev/                Phase 0 validation harness at #/prototype
-src/editor/model/       ProseMirror schema, plain projection, reconciliation, .linote codec
-src/editor/editingState.ts  Editing state plus undo/redo helpers
+src/editor/model/       ProseMirror schema, links, text styles, projection/reconciliation, .linote codec
+src/editor/view/        ProseMirror React mount, plain editor, link dialog
+src/editor/commands.ts  Formatting, list, alignment, and link commands
+src/editor/editorState.ts  History, keymaps, and placeholder plugin
+src/editor/statistics.ts   Line/column, word, and character calculations
 src/lib/backend.ts      Typed wrapper around the Tauri command surface
 src-tauri/              Tauri shell, capabilities, and typed commands
 crates/linote-store/    SQLite store with versioned migrations and CRUD tests
@@ -143,9 +157,25 @@ tests/e2e/              Playwright browser tests for the shell and prototype
 docs/screenshots/       Verified interface screenshots
 ```
 
+## Editor shortcuts
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+B / Ctrl+I / Ctrl+U | Bold / italic / underline |
+| Ctrl+Shift+X | Strikethrough |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo (rich mode) |
+| Ctrl+A | Select all |
+| Ctrl+K | Insert/edit link |
+| Ctrl+Shift+7 / Ctrl+Shift+8 | Numbered / bulleted list |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
+| Enter | New paragraph; next list item inside a list |
+| Escape | Close menus, appearance settings, or link dialog |
+
+Shift+Enter is not supported because the Phase 2 schema has no hard-break node; use Enter to create a new block. In plain mode, Ctrl+Z is the textarea's native undo. Menus, tabs, toolbar controls, and the appearance dialog are fully keyboard accessible.
+
 ## Editor model limitation
 
-Switching modes never replaces the canonical document with a text file. Plain mode is a projection, and edits are reconciled with a deterministic policy: unchanged lines are copied, changed regions are anchored by tokens, and formatting is inherited from the nearest retained character. Formatting on completely rewritten or newly inserted content can be lost — that is a documented limitation, not a hidden conversion. Details and the test matrix are in [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md).
+Switching modes never replaces the canonical document with a text file. Plain mode is a projection, and edits are reconciled with a deterministic policy: unchanged lines are copied, changed regions are anchored by tokens, and formatting/alignment is inherited from the nearest retained content. Formatting on completely rewritten or newly inserted content can be lost — that is a documented limitation, not a hidden conversion. Undo after reconciliation reverts the rich document but does not restore the plain editing session. Details, test cases, and the performance measurement are in [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md).
 
 ## Installation and releases
 

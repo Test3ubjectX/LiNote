@@ -63,7 +63,7 @@ test('remains usable in a narrow window', async ({ page }) => {
 
   await expect(page.getByTestId('editor-workspace')).toBeVisible();
   await expect(page.getByTestId('status-bar')).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Meeting notes, unsaved changes' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Meeting notes' })).toBeVisible();
 
   const layout = await page.evaluate(() => ({
     pageWidth: document.documentElement.scrollWidth,
@@ -75,6 +75,156 @@ test('remains usable in a narrow window', async ({ page }) => {
 
   expect(layout.pageWidth).toBeLessThanOrEqual(layout.viewportWidth);
   expect(layout.toolbarScrolls).toBe(true);
+});
+
+test('edits, formats, and round-trips through plain-text mode', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  const status = page.getByTestId('status-bar');
+
+  await editor.click();
+  await page.keyboard.type('Hello world');
+  await expect(status).toContainText('Ln 1, Col 12');
+  await expect(status).toContainText('Words 2');
+  await expect(status).toContainText('Characters 11');
+
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Control+B');
+  await page.keyboard.press('Control+I');
+  await page.keyboard.press('Control+U');
+  await expect(page.locator('.ProseMirror strong')).toHaveText('Hello world');
+  await expect(page.locator('.ProseMirror em')).toHaveText('Hello world');
+  await expect(page.locator('.ProseMirror u')).toHaveText('Hello world');
+  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: 'Plain' }).click();
+  const plain = page.getByRole('textbox', { name: 'Plain-text editor' });
+  await expect(plain).toHaveValue('Hello world');
+  await plain.fill('Hello plain world');
+  await expect(status).toContainText('Words 3');
+
+  await page.getByRole('button', { name: 'Rich' }).click();
+  await expect(editor).toHaveText('Hello plain world');
+  await expect(page.locator('.ProseMirror strong')).toHaveText('Hello plain world');
+  await expect(status).toContainText('Characters 17');
+
+  await page.keyboard.press('Control+Z');
+  await expect(editor).toHaveText('Hello world');
+  await expect(page.locator('.ProseMirror strong')).toHaveText('Hello world');
+  await page.keyboard.press('Control+Y');
+  await expect(editor).toHaveText('Hello plain world');
+});
+
+test('applies headings, lists, and inline marks from the toolbar', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+
+  await editor.click();
+  await page.keyboard.type('Title');
+  await page.keyboard.press('Control+A');
+  await page.getByRole('combobox', { name: 'Paragraph style' }).selectOption('h2');
+  await expect(page.locator('.ProseMirror h2')).toHaveText('Title');
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('First item');
+  await page.getByRole('button', { name: 'Bulleted list' }).click();
+  await expect(page.locator('.ProseMirror ul li')).toContainText('First item');
+
+  await page.keyboard.press('Control+A');
+  await page.getByRole('button', { name: 'Strikethrough' }).click();
+  await expect(page.locator('.ProseMirror s', { hasText: 'First item' })).toContainText(
+    'First item',
+  );
+  await page.getByRole('button', { name: 'Underline' }).click();
+  await expect(page.locator('.ProseMirror u', { hasText: 'First item' })).toContainText(
+    'First item',
+  );
+});
+
+test('opens the link dialog, rejects unsafe schemes, and applies a safe link', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+
+  await editor.click();
+  await page.keyboard.type('LiNote link');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Control+K');
+
+  const dialog = page.getByRole('dialog', { name: 'Insert link' });
+  await expect(dialog).toBeVisible();
+  await page.getByLabel('Link URL').fill('javascript:alert(1)');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('alert')).toContainText('valid http, https, or mailto');
+  await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/);
+
+  await page.getByLabel('Link URL').fill('example.com');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('.ProseMirror a')).toHaveAttribute('href', 'https://example.com/');
+
+  await page.getByRole('button', { name: 'Plain' }).click();
+  await page.getByRole('button', { name: 'Rich' }).click();
+  await expect(page.locator('.ProseMirror a')).toHaveAttribute('href', 'https://example.com/');
+});
+
+test('keeps independent in-memory documents per tab', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+
+  await editor.click();
+  await page.keyboard.type('First tab');
+  await page.getByRole('tab', { name: 'Ideas for later' }).click();
+  await page.keyboard.type('Second tab');
+  await expect(editor).toHaveText('Second tab');
+
+  await page.getByRole('tab', { name: /^Meeting notes/ }).click();
+  await expect(editor).toHaveText('First tab');
+  await expect(page.getByTestId('status-bar')).toContainText('Words 2');
+});
+
+test('enables menu undo for rich editing and disables it in plain mode', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('menu undo');
+
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const undo = page.getByRole('menuitem', { name: /^Undo/ });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(editor).toHaveText('');
+
+  await page.getByRole('button', { name: 'Plain' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(page.getByRole('menuitem', { name: /^Undo/ })).toBeDisabled();
+});
+
+test('supports list keyboard shortcuts', async ({ page }) => {
+  await page.goto('/');
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+
+  await editor.click();
+  await page.keyboard.type('List item');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Control+Shift+8');
+  await expect(page.locator('.ProseMirror ul li')).toContainText('List item');
+
+  await page.keyboard.press('Control+Z');
+  await page.keyboard.press('Control+Shift+7');
+  await expect(page.locator('.ProseMirror ol li')).toContainText('List item');
+});
+
+test('changes editor zoom from the View menu', async ({ page }) => {
+  await page.goto('/');
+  const status = page.getByTestId('status-bar');
+
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitem', { name: /^Zoom in/ }).click();
+  await expect(status).toContainText('110%');
+
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitem', { name: /^Reset zoom/ }).click();
+  await expect(status).toContainText('100%');
 });
 
 test('handles tab overflow without widening the window', async ({ page }) => {

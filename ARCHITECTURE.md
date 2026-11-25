@@ -2,161 +2,219 @@
 
 ## Status and intent
 
-Phase 0 implemented and validated the foundation on Fedora Linux 44 (x86_64). Phase 1 adds the design system and complete application shell as a visual interface. The rich-text editor and document lifecycle do not exist yet; the shell's tabs, menus, toolbar, and statistics are presentation state only. Decisions and their status live in [DECISIONS.md](DECISIONS.md).
+Phase 0 validated the foundation; Phase 1 built the design system and shell; Phase 2 turns the editor placeholder into the production rich/plain editing engine. Document persistence, session restoration, file operations, and full tab lifecycle remain Phase 3–4 work. Decisions and their status live in [DECISIONS.md](DECISIONS.md).
 
 ## System shape
 
 ```text
 React root (src/main.tsx, src/Root.tsx)
   ├─ #/prototype (lazy) ── Phase 0 validation harness
-  │                           ├─ document model demo
-  │                           ├─ SQLite round-trip demo
-  │                           └─ typed backend status
   └─ Application shell (src/ui)
        ├─ ThemeProvider / appearance settings service
-       ├─ TabBar → TabItem
-       ├─ MenuBar → MenuDropdown → ThemeSelector
-       ├─ FormattingToolbar → ToolbarButton / ColourPicker
-       ├─ EditorWorkspace (placeholder, role=tabpanel)
-       └─ StatusBar
-            └─ typed backend wrapper (src/lib/backend.ts)
-                 └─ Tauri commands → linote-store → linote.db
+       ├─ TabBar / MenuBar / FormattingToolbar / StatusBar
+       ├─ EditorWorkspace
+       │    ├─ RichTextEditor → ProseMirror EditorView + EditorState
+       │    └─ PlainTextEditor → textarea over a plain projection
+       └─ useWorkspace (per-tab in-memory EditorSession)
+            └─ typed backend wrapper → Tauri → linote-store → linote.db
 
-Editor model (src/editor)
-  ├─ ProseMirror schema, projection, reconciliation, .linote codec
-  └─ editing state and history
+Editor core (src/editor)
+  ├─ model/schema.ts       ProseMirror schema v2
+  ├─ model/document.ts     flatten/projection/reconciliation/.linote codec
+  ├─ model/{alignment,links,textStyle}.ts
+  ├─ commands.ts           formatting, lists, alignment, links
+  ├─ editorState.ts        history, keymaps, placeholder plugin
+  ├─ statistics.ts         line/column, words, characters
+  └─ view/                 EditorView adapter, plain editor, link dialog
 ```
 
-The frontend owns rendering, transient UI state, appearance preferences, and the editor document model. Rust owns the database, application data directory, and future filesystem/platform integration. The frontend never receives SQL, filesystem paths to open, or unrestricted commands.
+The frontend owns rendering, editing state, and the canonical document model. Rust owns the database, app-data directory, and future filesystem/platform integration. There is one canonical document; the rich view and plain projection are interfaces to it, not separate stores.
 
-## Application shell architecture
+## Application shell integration
 
-- **`ApplicationShell`** composes the five fixed regions and owns the minimum cross-region state: placeholder tabs from `usePlaceholderTabs` and whether the appearance popover is open. It does not own editor or document data.
-- **`TabBar` / `TabItem`** render representative notes and support selection, close, new-tab, unsaved indicators, horizontal overflow, and roving tab keyboard navigation. Closing/adding changes array state only; there is no persistence or document creation. The component shape leaves room for drag/reorder, context menus, and middle-click close later.
-- **`MenuBar` / `MenuDropdown`** implement the top-level File/Edit/View/Format/Help menus, disabled planned commands, roving focus, arrow navigation, Escape/outside-click dismissal, and the single enabled View action that opens appearance settings.
-- **`FormattingToolbar`** is a visual control surface with grouped marks, colour swatches, selects, list/link/alignment toggles, and a `Preview` badge. Its pressed state is local to the toolbar and never claims to edit a document.
-- **`EditorWorkspace`** occupies all remaining height, uses the editor surface token, and renders an honest empty state. It is a `tabpanel` labelled by the active tab. Phase 2 replaces only its inner surface with the real editor.
-- **`StatusBar`** renders placeholder line/column, word/character counts, encoding, zoom, and a save state derived from the current tab's visual `unsaved` flag. It performs no document statistics.
-- **Reusable primitives:** `IconButton` (label + tooltip + size), `ToolbarButton`, `ColourPicker`, and `Separator`. They keep accessible naming and hit-area rules in one place.
+- **`useWorkspace`** is Phase 2's temporary session store. Each placeholder tab owns an `EditorSession`:
+  - `state`: ProseMirror `EditorState` (canonical document, selection, history).
+  - `baseline`: document used to compute the editor-dirty state.
+  - `mode`: `rich` or `plain` (view state, never serialized).
+  - `draft`/`projection`/`plainCaret`: plain-mode projection, original projection, and caret.
+  - `dirty` and `zoom`.
+- Tabs and sessions live in memory only. Adding/closing/switching preserves content within the running process; nothing is saved, restored, or synchronized to SQLite. This is explicitly not Phase 3 tab lifecycle work.
+- **`ApplicationShell`** wires the session to the toolbar, menus, status bar, link dialog, zoom shortcuts, and focus. It does not own document JSON.
+- **`RichTextEditor`** mounts one `EditorView` and forwards transactions to `useWorkspace`. The view is kept mounted while plain mode is active (hidden) so rich selection/history survive mode switches.
+- **`PlainTextEditor`** is a real textarea editing the projection. Its changes remain a draft until the user switches back to rich mode.
+- **`FormattingToolbar`** derives every active state from the current `EditorState` and dispatches ProseMirror commands/transactions. It is disabled in plain mode; the mode switch remains available.
+- **`MenuBar`** enables only actions that exist: New tab, Appearance, Undo/Redo when rich history is available, and View zoom. Other commands stay visibly disabled.
+- **`StatusBar`** receives calculated statistics, mode, zoom, and dirty state. It never claims content was saved; a clean note is a “Temporary note”.
 
-State deliberately stays local: no global store, no context for tabs, and no premature document service. The appearance context is the only global context because theme and accent cross every component.
+## Editor technology: raw ProseMirror
 
-## Theme architecture
+The production editor uses ProseMirror directly (`prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list`) rather than Tiptap (D-025).
 
-- `appearanceSettings.ts` holds the data model, defaults, validation, preset accents, contrast calculation, and a `SettingsStorage` adapter. It is the only module that knows the persistence key (`linote.appearance.v1`) and currently uses `localStorage`, with an in-memory fallback.
-- `ThemeProvider` loads preferences once, resolves `system` against `matchMedia('(prefers-color-scheme: dark)')`, subscribes to system changes, applies `data-theme` plus accent custom properties to `document.documentElement`, and saves non-critical preferences.
-- `ThemeSelector` is a dialog popover with native radio groups for theme and accent, plus a custom colour input. It owns no persistence and calls the context setters.
-- CSS tokens in `src/ui/styles/tokens.css` define light and dark palettes. Components use semantic variables only, so a theme switch does not require component changes.
-- Accent contrast is computed with WCAG relative luminance; presets have separate light/dark values so accent text stays readable.
+Reasons:
 
-This service is intentionally small and replaceable. Phase 4 can move its storage implementation to the Rust/SQLite settings table without changing `ThemeProvider` or any component.
+- the validated custom schema is already the canonical source of truth; Tiptap's extension defaults use different node names and would require a translation layer or a schema rewrite;
+- the plain-text reconciliation engine is coupled to the exact schema and needs direct control over marks/blocks;
+- toolbar commands, selection state, and link validation are small and explicit with ProseMirror commands;
+- fewer dependency and version-compatibility surfaces;
+- the React adapter is a small mount/sync component (about 100 lines).
 
-## Document model and mode semantics
+Tiptap's convenience benefits are real but would be offset by custom-extension work for this schema. The trade-off is more explicit command and view code in LiNote. Revisit only if the editor UI grows substantially.
 
-The canonical document is a ProseMirror document tree. Phase 0's deliberately small schema contains:
+## Canonical document model (schema version 2)
 
-- blocks: paragraphs, headings level 1–3, flat bullet lists, flat ordered lists, list items containing paragraphs;
-- marks: bold, italic, underline, link (`href`), text colour, font size.
+The document is a ProseMirror tree. Phase 2 supports:
 
-Nested lists, blockquotes, images, tables, and other nodes are not in the Phase 0 schema. Adding them requires extending the projection and reconciliation tests first.
+- **Blocks:** paragraphs, headings 1–3, flat bullet lists, flat ordered lists. Paragraphs and headings carry an `align` attribute (`left`, `center`, `right`); list-item paragraphs do too.
+- **Marks:** bold, italic, underline, strikethrough, link (`href`), text colour, highlight colour, font family (`sans`/`serif`/`mono`), font size (`10px`–`72px`).
+- **Not supported:** nested lists, blockquotes, tables, images, attachments, hard breaks, and arbitrary HTML. These are not added merely because ProseMirror could support them.
 
-Each note will have exactly one canonical in-memory document and one canonical persisted representation. Rich mode edits that document. Plain mode displays a **projection**; it is not a second source of truth.
+Attribute validation rejects unsupported alignment, heading levels, colours, font sizes, font families, and unsafe links. Plain text may not contain literal newlines in the schema; one text block is one projection line.
 
-### Plain projection
+### Identity and metadata
 
-- Every leaf block (paragraph, heading, or paragraph inside a list item) becomes one line.
-- Lines are joined with `"\n"`; inline text may not contain literal newlines in the Phase 0 schema.
-- List markers are not included. A list item projects as its text, so plain mode is genuinely plain text.
-- Projection is read-only and never mutates or replaces the document.
+The `.linote` envelope is versioned:
 
-### Reconciliation policy
+- `format: "linote-document"`, `formatVersion: 1`;
+- `schemaVersion: 2` for new documents;
+- version 1 documents still load with schema defaults for the added alignment/attributes;
+- unknown future versions are rejected.
 
-`applyPlainTextEdit(document, editedText)` rebuilds a new canonical document; it does not edit the old one. The algorithm is deterministic:
+No document ID, creation timestamp, or title is stored yet. Those belong to the Phase 3 persistence model and should not be invented before then. Editor mode, dirty state, zoom, selection, and history are session/view state, not document metadata.
 
-1. **Line anchors.** Lines whose text is byte-for-byte unchanged are copied exactly, including marks and block style. This prevents inserted text from matching unrelated characters in another block.
-2. **Token anchors inside changed regions.** In a changed region, tokens (runs of whitespace, word characters, or punctuation) that are unchanged are anchored first.
-3. **Character alignment between anchors.** Unchanged characters keep their original marks and source block. A full LCS table is capped at 1,000,000 cells; past the cap the changed region is treated as a contiguous replacement.
-4. **Inserted characters** inherit marks from the nearest preceding character in the same line, otherwise the nearest following character, otherwise no marks. Typing after a space therefore uses the space's marks (usually none); typing inside a bold word keeps bold.
-5. **Block style** comes from the line's first surviving character. A completely new line is a paragraph. Splitting a heading duplicates the heading level on both lines; splitting a paragraph duplicates the paragraph style.
-6. **Separators.** Deleting a newline merges lines and the first line's block style wins while each character keeps its marks. Inserting a newline splits the line.
-7. **Lists.** A list item line keeps its list type while edited. A newly inserted line between list items is a paragraph, which splits the list into two lists around it. Deleting an item line removes that item.
-8. **Self-check.** After rebuilding, the document must project back to exactly the edited text or the operation fails instead of silently altering input.
+### Serialization and validation
 
-### Known limitations
+`serializeDocument` produces deterministic JSON. `parseDocument`:
 
-- A completely replaced line loses its old marks and becomes the default paragraph style. There is no cursor or selection in a plain textarea, so the system cannot know whether a wholesale rewrite means “keep the heading.”
-- Formatting cannot be recovered for text whose original characters were deleted; only the text and formatting actually retained can be mapped.
-- Ambiguous whitespace edits follow the anchored-token rule rather than an inferred cursor position. For example, text inserted after an existing space does not inherit the preceding word's bold.
-- Alignment caps degrade large rewrites to contiguous replacement. This is deliberate to protect UI responsiveness; the result still reproduces the edited text exactly.
-- The Phase 0 schema's flat-list limitation is a schema constraint, not a reconciliation guarantee for arbitrary future nodes.
-- Undo/redo is validated at the editing-state level. Wiring it to keyboard shortcuts and toolbar controls belongs to Phase 2.
+- validates the envelope and supported schema versions;
+- parses through the ProseMirror schema, rejecting unknown nodes/marks/attributes;
+- runs `assertDocumentSafe` for link schemes, colours, font attributes, alignment, and heading levels;
+- rejects malformed structures with `DocumentFormatError` rather than partially loading.
+
+The `.linote` format is the only canonical representation; no editor-specific format is introduced.
+
+## Rich-text editing flow
+
+1. `useWorkspace` creates `EditorState` with history, keymaps, list behaviour, and a placeholder decoration.
+2. `RichTextEditor` mounts an `EditorView` once and applies external state changes (tab/mode switch) with `view.updateState`.
+3. User input produces a transaction; the view applies it, updates itself, and reports `(state, documentChanged)` upward.
+4. `useWorkspace` stores the new state, recalculates dirty state against the baseline, and re-renders the toolbar/status.
+5. Undo/redo updates the same state and never touches the persistent layer (there is none yet).
+
+Keyboard bindings: Ctrl+B/I/U, Ctrl+Shift+X (strike), Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y, Ctrl+A, Ctrl+Shift+7/8 for ordered/bulleted lists, Enter to split list items, plus ProseMirror/base text navigation. Ctrl+K, Ctrl+=/−/0 are handled at the shell level because they open UI or change zoom. Shift+Enter is not supported because the schema has no hard-break node; Enter creates a new block.
+
+## Plain-text editing flow
+
+### Projection
+
+- Each leaf text block becomes one line; blocks are joined by `\n`.
+- Inline marks are not rendered as syntax or HTML; list markers are omitted.
+- Projection is read-only and never mutates the canonical document.
+
+### Reconciliation
+
+Edits are reconciled only when switching back to rich mode, not per keystroke or per render. `applyPlainTextEdit(document, editedText)` rebuilds a new document:
+
+1. **Line anchors** copy byte-identical lines exactly, including marks, alignment, and block style.
+2. **Token anchors** inside changed regions anchor unchanged whitespace/word/punctuation tokens.
+3. **Character alignment** runs only between anchors; unchanged characters keep marks and source block. LCS work is capped (250,000 sequence cells, 1,000,000 character cells).
+4. **Inserted characters** inherit the nearest preceding marks in the line, else the nearest following, else none.
+5. **Block style** comes from the line's first surviving character. New lines are left-aligned paragraphs; splitting duplicates the style; merging keeps the first style; alignment travels with the descriptor.
+6. **Self-check** requires the rebuilt document to project back to exactly the edited text.
+
+Mode switching with no edits returns an equal document, creates no undo entry, and performs no reconciliation transaction.
+
+### Caret mapping
+
+- The projection stores line/column in Unicode code points.
+- Rich → plain: selection anchor and head are mapped from ProseMirror positions to projection offsets, and set as the textarea range (direction preserved when reported).
+- Plain → rich: the textarea range maps back to an anchor/head pair in the reconciled document, preserving a non-collapsed selection where the text still exists.
+- Scroll position is not stored explicitly; focusing/mapping the caret makes the editor reveal it. Soft-wrapped visual rows are not represented in line/column.
+
+### Limitations
+
+- Completely rewritten lines lose old inline marks and become left-aligned paragraphs.
+- Inserted lines are paragraphs; inserting one between list items splits the list.
+- Formatting on deleted characters cannot be recovered; only surviving associations can.
+- Mode switching does not attempt to reconcile while typing in plain mode; if the app terminates with an unapplied draft, the draft is lost (there is no persistence in Phase 2).
+- The plain-textarea undo stack is the browser's; rich history and plain undo are not a single stack.
+- Undo after reconciliation reverts the document but does not automatically return to plain mode.
+- Ambiguous whitespace still follows the anchored-token rule rather than a cursor history.
 
 ### Mode switching vs external formats
 
-These are different operations and must not be conflated:
+- **Mode switch:** canonical rich document retained; projection edits reconciled back.
+- **`.linote`:** versioned JSON for supported rich structures.
+- **TXT export:** plain text; formatting lost.
+- **Markdown export:** defined subset; unsupported marks/nodes cannot be represented.
 
-- **Mode switch:** the canonical rich document is retained; plain mode edits are reconciled back into it.
-- **`.linote`:** the native, versioned JSON envelope for the canonical document (`format: "linote-document"`, `formatVersion: 1`, `schemaVersion: 1`). Round-tripping is tested for the Phase 0 schema.
-- **TXT export:** plain text only; formatting is inherently lost.
-- **Markdown export:** a defined subset; unsupported marks/nodes cannot be represented. Lossy export must be disclosed and must never silently overwrite the only rich source.
+No external file UI exists in Phase 2. Lossy-export disclosure remains Phase 4.
 
-No file-save or export UI exists; those semantics remain Phase 4 work.
+## Undo and redo
 
-## Phase 0 validation schema
+- ProseMirror history is attached to each `EditorState`, so history is per tab and survives tab switching.
+- Text, formatting, blocks, lists, headings, alignment, links, colour, font, and plain reconciliation are normal transactions and therefore undoable.
+- Plain reconciliation is one whole-document transaction; one undo reverts the reconciliation, not the individual plain keystrokes.
+- Mode switches with no edits create no history entry. A selection-only return to rich mode is not undoable.
+- In plain mode, native textarea undo applies to the draft; rich history/menu Undo is disabled to avoid mixing two histories.
+- Zoom, theme, mode, and dirty state are not document transactions and are not undoable.
 
-The validation table is intentionally unrelated to the future notes schema:
+## Toolbar, statistics, and zoom
 
-```sql
-CREATE TABLE validation_records (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  label TEXT NOT NULL,
-  value TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-```
+**Toolbar state** is derived from the current selection on every render:
 
-`PRAGMA user_version` records schema version 1. A database with a newer version is rejected instead of downgraded. Phase 3 will replace this with `Note`, `SessionTab`, `Session`, `Setting`, and `PendingClose` tables, each introduced by a numbered migration.
+- marks use active/inactive/mixed state (`aria-pressed="mixed"` where applicable);
+- font family/size and colours show a mixed option/indicator when the selection differs;
+- block style reflects the current heading, disabled inside list items (flat lists cannot contain headings);
+- list buttons reflect the containing list type;
+- alignment reflects the current text block;
+- links open the validated link dialog.
 
-## Planned data entities (Phase 3)
+**Statistics conventions:**
 
-- `Note`: stable ID, canonical document payload, timestamps, optional saved path/format metadata, schema version.
-- `SessionTab`: note ID, title, order, last active mode, optional cursor/selection state.
-- `Session`: active tab ID and ordered open tabs.
-- `Setting`: validated key/value for theme, accent, font family, font size, and editor preferences.
-- `PendingClose`: temporary-note snapshot/tombstone and expiry deadline for the Undo window.
+- line/column are 1-based; a line is a text block (paragraph/heading/list-item paragraph), not a soft-wrapped row;
+- column counts Unicode code points, not UTF-16 code units;
+- selection uses the head position;
+- words are runs containing at least one Unicode letter/number, with internal apostrophes; punctuation/emoji alone are not words (`well-known` counts as two);
+- characters count Unicode code points and include spaces and newlines;
+- UTF-8 is the internal editing encoding, not a claim of an on-disk file.
 
-Do not store a plain-text projection as authoritative content. Document JSON will be stored as a bounded, validated payload; schema/version checks prevent silently loading an incompatible note.
+**Zoom** is per-tab, 50–200% in 10% steps, default 100%. It is applied with CSS `zoom` on the editor surface only; toolbars/status do not scale, and document font marks are unchanged. View menu and Ctrl+=/−/0 control it.
 
-## Actual project structure
+## Security boundaries
+
+- Links are absolute `http`, `https`, or `mailto` only; `javascript:`, `data:`, `file:`, and relative links are rejected in the schema parser, link dialog, and document validation.
+- Editor links do not navigate the webview; clicks are intercepted.
+- Content is rendered by ProseMirror's DOM construction, not raw HTML injection. The Phase 0 prototype's HTML preview continues to escape text and drop unsafe URLs.
+- Colours, fonts, sizes, alignment, heading levels, and link schemes are validated before rendering.
+- Tauri capabilities remain `core:default`; no filesystem/shell/network permissions were added.
+- No note content is logged.
+
+## Testing and performance
+
+- **Vitest:** schema/round-trip/version and unsafe-link validation, reconciliation (including 5,000-word docs), commands, statistics, workspace mode/caret/history, toolbar, status, links dialog, appearance, shell.
+- **Playwright:** real Chromium typing, marks, headings/lists, mode round-trip, undo/redo, links and unsafe-scheme rejection, per-tab documents, menu undo, zoom, narrow layout, prototype regression.
+- **Manual/native:** the Tauri binary is built and launched; the empty rich editor is visually inspected in WebKitGTK.
+- **Measured on Fedora 44 (5,000-word, 200-paragraph document):** projection ≈1.96 ms, serialization ≈0.49 ms, parse ≈1.02 ms, no-edit reconciliation ≈4.33 ms, one-word reconciliation ≈4.42 ms, statistics ≈0.84 ms per operation. These are local single-run averages, not release guarantees.
+
+## Project structure
 
 ```text
-src/app/                 Application entry wrapper and shell tests
-src/ui/components/       Shell regions and reusable controls
-src/ui/menus/            Menu definitions and enabled/disabled policy
-src/ui/styles/           Tokens, base reset, shell and control styles
-src/ui/theme/            Appearance settings service, provider, selector
-src/ui/workspace/        In-memory placeholder tabs
-src/dev/                 Phase 0 validation harness at #/prototype
-src/editor/model/        Schema, alignment, projection/reconciliation, .linote codec
-src/editor/editingState.ts  Editor state and undo/redo
-src/lib/backend.ts       Typed wrapper around the Tauri command surface
-src-tauri/               Tauri 2 shell, commands, capabilities, icons
-crates/linote-store/     SQLite store, migrations, CRUD tests
-tests/e2e/               Playwright browser tests for the shell and prototype
+src/app/                 App wrapper and shell integration tests
+src/ui/components/       Shell regions, toolbar, editor workspace, status, dialogs
+src/ui/menus/            Menu definitions/actions
+src/ui/styles/           Tokens, base, shell, controls, editor styles
+src/ui/theme/            Appearance service/provider/selector
+src/ui/workspace/        In-memory tab sessions and mode transitions
+src/editor/model/        Schema, alignment, links, text styles, projection/reconciliation, codec
+src/editor/view/         ProseMirror adapter, plain editor, link dialog
+src/editor/{commands,editorState,statistics}.ts
+src/dev/                 Phase 0 harness at #/prototype
+src-tauri/               Tauri shell, commands, capabilities
+crates/linote-store/     SQLite store and migrations
+tests/e2e/               Playwright browser coverage
 docs/screenshots/        Verified interface screenshots
 ```
 
-Keep editor schema and mode mapping independent of React components; keep SQL and filesystem work in Rust; keep format codecs separate from the database.
-
-## Testing architecture and boundaries
-
-- **Vitest + Testing Library:** design-system and appearance settings, theme resolution/system changes, tabs, menus, toolbar states, status bar, shell ordering, persistence, and the preserved Phase 0 prototype. `jsdom` supplies the DOM.
-- **Cargo tests:** store CRUD, input validation, migration idempotence, schema downgrade rejection, and file persistence across reopen. `rusqlite` is built with the `bundled` feature.
-- **Playwright:** runs the Vite production preview in Chromium: region order, menu dismissal, theme/accent persistence, narrow layout, and the prototype route. It does not launch the native window; Tauri E2E requires `tauri-driver`/WebKitWebDriver and is deferred.
-- **Manual smoke:** the release binary was launched on Fedora 44 and its active window was captured and inspected in the light theme. Dark and narrow layouts were inspected in the Chromium preview.
-
 ## Operational concerns
 
-Autosave should be debounced for responsiveness but flushed at mode changes, tab close, app shutdown, and before file export. Persistence failures must be visible and recoverable; do not mark a note clean until a successful commit. On database corruption, preserve the database for recovery and offer a safe recovery path instead of silently replacing it. Logs must exclude note text, filenames where avoidable, and secrets; see [LOGGING.md](LOGGING.md).
-
-The SQLite path uses WAL and a five-second busy timeout. Phase 3 must add transactions around multi-row session updates and recovery tests for interrupted writes. The Phase 1 shell makes no network calls. Appearance preferences are the only persisted frontend state and contain no note content.
+No persistence, autosave, session restore, or file I/O exists yet. When Phase 3 adds them, autosave should be debounced and flushed on mode switches, tab close, shutdown, and export; failures must be visible and must not mark a note clean. Database corruption must be recoverable rather than silently replaced. Logs must exclude note text and paths; see [LOGGING.md](LOGGING.md). The application makes no network calls.

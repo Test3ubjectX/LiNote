@@ -196,7 +196,7 @@ describe('plain-text reconciliation', () => {
       candidate.runs.some((run) => run.text.includes('Brand new line')),
     );
 
-    expect(block?.descriptor).toEqual({ kind: 'paragraph' });
+    expect(block?.descriptor).toEqual({ kind: 'paragraph', align: 'left' });
     expect(block?.runs.every((run) => run.marks.length === 0)).toBe(true);
     expect(projectDocument(result)).toBe(next);
   });
@@ -289,6 +289,125 @@ describe('plain-text reconciliation', () => {
   });
 });
 
+describe('Phase 2 schema expansion', () => {
+  it('round-trips alignment, strike, highlight, font family, and font size', () => {
+    const doc = linoteSchema.nodes['doc'];
+    const paragraph = linoteSchema.nodes['paragraph'];
+    const strike = linoteSchema.marks['strike'];
+    const highlight = linoteSchema.marks['highlight'];
+    const family = linoteSchema.marks['font_family'];
+    const size = linoteSchema.marks['font_size'];
+    if (!doc || !paragraph || !strike || !highlight || !family || !size) throw new Error('schema');
+
+    const source = doc.create(null, [
+      paragraph.create({ align: 'center' }, [
+        linoteSchema.text('styled', [
+          strike.create(),
+          highlight.create({ color: '#fff59d' }),
+          family.create({ family: 'serif' }),
+          size.create({ size: '18px' }),
+        ]),
+      ]),
+    ]);
+
+    const restored = parseDocument(serializeDocument(source));
+    expect(restored.eq(source)).toBe(true);
+    expect(restored.firstChild?.attrs['align']).toBe('center');
+    const marks = restored.firstChild?.firstChild?.marks ?? [];
+    expect(marks.map((mark) => mark.type.name).sort()).toEqual([
+      'font_family',
+      'font_size',
+      'highlight',
+      'strike',
+    ]);
+  });
+
+  it('preserves alignment and new marks through plain-text reconciliation', () => {
+    const doc = linoteSchema.nodes['doc'];
+    const paragraph = linoteSchema.nodes['paragraph'];
+    const highlight = linoteSchema.marks['highlight'];
+    const family = linoteSchema.marks['font_family'];
+    if (!doc || !paragraph || !highlight || !family) throw new Error('schema');
+
+    const source = doc.create(null, [
+      paragraph.create({ align: 'right' }, [
+        linoteSchema.text('keeps', [
+          highlight.create({ color: '#fff59d' }),
+          family.create({ family: 'mono' }),
+        ]),
+        linoteSchema.text(' formatting'),
+      ]),
+    ]);
+    const result = applyPlainTextEdit(source, 'keeps formatting');
+
+    expect(result.firstChild?.attrs['align']).toBe('right');
+    const first = result.firstChild?.firstChild;
+    expect(first?.text).toBe('keeps');
+    expect(first?.marks.map((mark) => mark.type.name).sort()).toEqual(['font_family', 'highlight']);
+  });
+
+  it('round-trips and reconciles a 5,000-word formatted document', () => {
+    const doc = linoteSchema.nodes['doc'];
+    const paragraph = linoteSchema.nodes['paragraph'];
+    const bold = linoteSchema.marks['bold'];
+    const italic = linoteSchema.marks['italic'];
+    if (!doc || !paragraph || !bold || !italic) throw new Error('schema');
+
+    const blocks = Array.from({ length: 100 }, (_, paragraphIndex) =>
+      paragraph.create(
+        { align: paragraphIndex % 4 === 0 ? 'center' : 'left' },
+        Array.from({ length: 50 }, (_, wordIndex) => {
+          const marks =
+            wordIndex % 9 === 0 ? [bold.create()] : wordIndex % 13 === 0 ? [italic.create()] : [];
+          return linoteSchema.text(`word${paragraphIndex}-${wordIndex} `, marks);
+        }),
+      ),
+    );
+    const source = doc.create(null, blocks);
+    const projection = projectDocument(source);
+    expect(projection.split('\n')).toHaveLength(100);
+    expect(projection).toContain('word99-49');
+
+    const edited = projection.replace('word0-0', 'word0-zero');
+    const reconciled = applyPlainTextEdit(source, edited);
+    expect(projectDocument(reconciled)).toBe(edited);
+    expect(reconciled.firstChild?.attrs['align']).toBe('center');
+    expect(
+      textNodeContaining(reconciled, 'word0-zero').marks.map((mark) => mark.type.name),
+    ).toEqual(['bold']);
+
+    expect(parseDocument(serializeDocument(source)).eq(source)).toBe(true);
+  });
+
+  it('renders the expanded marks without raw HTML injection', () => {
+    const doc = linoteSchema.nodes['doc'];
+    const paragraph = linoteSchema.nodes['paragraph'];
+    const strike = linoteSchema.marks['strike'];
+    const highlight = linoteSchema.marks['highlight'];
+    const family = linoteSchema.marks['font_family'];
+    if (!doc || !paragraph || !strike || !highlight || !family) throw new Error('schema');
+
+    const html = renderDocumentToHtml(
+      doc.create(null, [
+        paragraph.create({ align: 'center' }, [
+          linoteSchema.text('safe <text>', [
+            strike.create(),
+            highlight.create({ color: '#fff59d' }),
+            family.create({ family: 'mono' }),
+          ]),
+        ]),
+      ]),
+    );
+
+    expect(html).toContain('text-align: center');
+    expect(html).toContain('<s>');
+    expect(html).toContain('background-color: #fff59d');
+    expect(html).toContain('color: #101318');
+    expect(html).toContain('font-family:');
+    expect(html).toContain('&lt;text&gt;');
+  });
+});
+
 describe('.linote serialization', () => {
   it('round-trips every supported node and mark', () => {
     const document = createSampleDocument();
@@ -306,6 +425,50 @@ describe('.linote serialization', () => {
       formatVersion: 1,
       schemaVersion: DOCUMENT_SCHEMA_VERSION,
     });
+    expect(DOCUMENT_SCHEMA_VERSION).toBe(2);
+  });
+
+  it('still loads version 1 documents with schema defaults', () => {
+    const envelope = JSON.parse(serializeDocument(createSampleDocument())) as Record<
+      string,
+      unknown
+    >;
+    envelope['schemaVersion'] = 1;
+
+    const restored = parseDocument(JSON.stringify(envelope));
+    expect(restored.eq(createSampleDocument())).toBe(true);
+    expect(restored.firstChild?.attrs['align']).toBe('left');
+  });
+
+  it('rejects documents containing unsafe links or invalid attributes', () => {
+    const unsafe = {
+      format: LINOTE_FORMAT,
+      formatVersion: 1,
+      schemaVersion: DOCUMENT_SCHEMA_VERSION,
+      document: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { align: 'left' },
+            content: [
+              {
+                type: 'text',
+                marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }],
+                text: 'click',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    expect(() => parseDocument(JSON.stringify(unsafe))).toThrow(/unsafe|malformed/i);
+
+    const badAlignment = {
+      ...unsafe,
+      document: { type: 'doc', content: [{ type: 'paragraph', attrs: { align: 'justify' } }] },
+    };
+    expect(() => parseDocument(JSON.stringify(badAlignment))).toThrow(DocumentFormatError);
   });
 
   it.each([

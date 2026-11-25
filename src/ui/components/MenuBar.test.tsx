@@ -10,7 +10,18 @@ function setup() {
   const onNewTab = vi.fn();
   const onOpenAppearance = vi.fn();
   const onAppearanceOpenChange = vi.fn();
-  const menus = createMenuDefinitions({ onNewTab, onOpenAppearance });
+  const menus = createMenuDefinitions({
+    onNewTab,
+    onOpenAppearance,
+    onUndo: vi.fn(),
+    onRedo: vi.fn(),
+    canUndo: false,
+    canRedo: false,
+    onZoomIn: vi.fn(),
+    onZoomOut: vi.fn(),
+    onZoomReset: vi.fn(),
+    zoom: 100,
+  });
 
   function Harness() {
     const [appearanceOpen, setAppearanceOpen] = useState(false);

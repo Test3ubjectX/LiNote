@@ -25,7 +25,7 @@ Current runtime dependencies and rationale:
 
 - `react`, `react-dom` — application UI.
 - `@tauri-apps/api` — typed IPC client; no plugins with broad permissions.
-- `prosemirror-*` — canonical document model and history validated in Phase 0.
+- `prosemirror-model`, `prosemirror-state`, `prosemirror-transform`, `prosemirror-history`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list` — the official ProseMirror packages for the canonical document, editing surface, commands, and history. They share one schema and replace a larger editor framework; new editor extensions require justification.
 - `lucide-react` — one consistent, tree-shaken SVG icon system. Added in Phase 1 instead of mixing hand-drawn SVGs; it has no runtime network or telemetry behaviour.
 
 Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright) are not shipped in the application bundle.

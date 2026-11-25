@@ -1,6 +1,6 @@
 # Development Plan
 
-This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivers the design system and application shell. Phase 2 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
+This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivered the design system and shell; Phase 2 delivers the production editor and editing engine. Phase 3 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Delivery principles
 
@@ -55,11 +55,31 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **Quality:** TypeScript, ESLint, Prettier, 90 Vitest tests, 7 Playwright tests, Rust formatting, Clippy, Cargo tests, production frontend build, and the Tauri release build all pass. The native window was launched and visually inspected.
 - **Documentation:** Design guidelines, architecture, decisions, plan, status, changelog, README, and security notes are updated.
 
-## Phase 2 — Core editor and document model
+## Phase 2 — Document editor and editing engine
 
-**Work:** Implement document model, editor shell, rich-text default, plain-text mode, mode switch state, keyboard editing, compact formatting controls, and status calculations. Define serialization and text projection centrally rather than in UI components.
+**Status:** Complete (2026-11-25). See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for command-level evidence and [ARCHITECTURE.md](ARCHITECTURE.md) for the final design.
 
-**Acceptance criteria:** New note starts empty in rich mode; supported formatting can be created and edited; toggling modes without edits preserves the original document exactly; plain mode exposes predictable text and does not claim to preserve formatting after arbitrary edits; status bar counts are correct; keyboard-only editing and accessible labels work.
+**Work completed:**
+
+- Selected and documented raw ProseMirror for the production editor (D-025); no editor framework was added.
+- Expanded the canonical schema to v2 with strikethrough, highlight, font family, font size, and text alignment while retaining flat lists and the existing reconciliation engine.
+- Implemented the rich editor mount, formatting/list/alignment/link commands, selection-aware toolbar, keyboard shortcuts, undo/redo, and validated link dialog.
+- Implemented real plain-text editing with projection-on-entry, reconciliation-on-return, caret mapping, dirty state, and no-edit no-op mode switches.
+- Connected the status bar to real line/column, word, character, mode, zoom, and editor-dirty values.
+- Added per-tab in-memory editor sessions so tab switching preserves content/history within the running process; no persistence was added.
+- Added validated link/document safety checks, light/dark editor presentation, zoom, and accessible interaction semantics.
+- Added comprehensive model/editor/workspace/toolbar/dialog tests, Playwright editing flows, and a 5,000-word performance measurement.
+
+**Acceptance evidence:**
+
+- **Architecture:** Raw ProseMirror decision recorded; one canonical `EditorState` per tab; toolbar dispatches commands; document JSON is never modified by UI components directly.
+- **Rich text:** Text entry, paragraphs, headings, lists, bold, italic, underline, strikethrough, links, text colour, highlight, font family, font size, alignment, selection state, and undo/redo are implemented and tested. Playwright exercised typing, Ctrl+B/I/U, headings, lists, links, mode switching, and history in Chromium.
+- **Plain text:** Editable textarea; projection and reconciliation reuse the Phase 0 line → token → character engine; no-edit switches produce an equal document and no history entry; edits preserve mappable marks/alignment; caret maps both ways. All previous reconciliation tests remain, with new schema/alignment/large-document cases.
+- **State:** Mode switching, deterministic caret mapping, selection-aware toolbar, keyboard shortcuts, undo/redo, independent per-tab sessions, and dirty state are tested.
+- **Status/appearance:** Statistics conventions are documented and tested (1-based code-point columns, block lines, Unicode word rule, characters including whitespace). UTF-8 is labelled as the internal model; the save state says “Temporary note”/“Unsaved changes”, never “saved”. Zoom 50–200% affects editor content only and is tested in Chromium.
+- **Security:** Links allow only http/https/mailto and are validated at paste, dialog, and document-parse boundaries. Unsafe schemes are rejected; link clicks do not navigate; no unsafe HTML rendering was added in the editor; capabilities remain `core:default`.
+- **Quality:** TypeScript, ESLint, Prettier, 142 Vitest tests, 14 Playwright tests, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build pass. The native editor shell was launched and visually inspected.
+- **Performance:** On a 5,000-word/200-paragraph document: projection ≈1.96 ms, serialize ≈0.49 ms, parse ≈1.02 ms, no-edit reconciliation ≈4.33 ms, one-word reconciliation ≈4.42 ms, statistics ≈0.84 ms per operation (local averages; not release guarantees).
 
 ## Phase 3 — Local persistence and lifecycle
 

@@ -1,6 +1,16 @@
 import { Mark, Node as PMNode } from 'prosemirror-model';
 import { alignCharacters, alignSequences } from './alignment';
+import { isSafeLinkHref } from './links';
 import { linoteSchema } from './schema';
+import {
+  fontFamilyStack,
+  isAlignment,
+  isFontFamilyId,
+  normalizeFontSize,
+  normalizeHexColour,
+  readableTextColour,
+} from './textStyle';
+import type { Alignment } from './textStyle';
 
 /** JSON shape of a ProseMirror mark, kept as data so it can be persisted and compared. */
 export interface MarkJson {
@@ -9,9 +19,13 @@ export interface MarkJson {
 }
 
 export type BlockDescriptor =
-  | { readonly kind: 'paragraph' }
-  | { readonly kind: 'heading'; readonly level: number }
-  | { readonly kind: 'list_item'; readonly listType: 'bullet' | 'ordered' };
+  | { readonly kind: 'paragraph'; readonly align: Alignment }
+  | { readonly kind: 'heading'; readonly level: number; readonly align: Alignment }
+  | {
+      readonly kind: 'list_item';
+      readonly listType: 'bullet' | 'ordered';
+      readonly align: Alignment;
+    };
 
 export interface InlineRun {
   readonly text: string;
@@ -30,7 +44,9 @@ export interface PlainProjection {
 
 export const LINOTE_FORMAT = 'linote-document';
 export const LINOTE_FORMAT_VERSION = 1;
-export const DOCUMENT_SCHEMA_VERSION = 1;
+export const DOCUMENT_SCHEMA_VERSION = 2;
+/** Version 1 documents load with schema defaults for the added Phase 2 attributes. */
+export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1, 2];
 
 export class DocumentFormatError extends Error {
   constructor(message: string) {
@@ -51,6 +67,10 @@ const headingType = requireNodeType('heading');
 const bulletListType = requireNodeType('bullet_list');
 const orderedListType = requireNodeType('ordered_list');
 const listItemType = requireNodeType('list_item');
+
+function blockAlignment(node: PMNode): Alignment {
+  return isAlignment(node.attrs['align']) ? node.attrs['align'] : 'left';
+}
 
 function inlineRuns(node: PMNode): InlineRun[] {
   const runs: InlineRun[] = [];
@@ -96,7 +116,10 @@ export function flattenDocument(document: PMNode): FlatBlock[] {
     const name = node.type.name;
 
     if (name === 'paragraph') {
-      blocks.push({ descriptor: { kind: 'paragraph' }, runs: inlineRuns(node) });
+      blocks.push({
+        descriptor: { kind: 'paragraph', align: blockAlignment(node) },
+        runs: inlineRuns(node),
+      });
       continue;
     }
 
@@ -105,7 +128,10 @@ export function flattenDocument(document: PMNode): FlatBlock[] {
       if (!Number.isInteger(level) || level < 1 || level > 3) {
         throw new DocumentFormatError(`Unsupported heading level: ${String(node.attrs.level)}`);
       }
-      blocks.push({ descriptor: { kind: 'heading', level }, runs: inlineRuns(node) });
+      blocks.push({
+        descriptor: { kind: 'heading', level, align: blockAlignment(node) },
+        runs: inlineRuns(node),
+      });
       continue;
     }
 
@@ -124,7 +150,7 @@ export function flattenDocument(document: PMNode): FlatBlock[] {
             );
           }
           blocks.push({
-            descriptor: { kind: 'list_item', listType },
+            descriptor: { kind: 'list_item', listType, align: blockAlignment(paragraph) },
             runs: inlineRuns(paragraph),
           });
         }
@@ -214,7 +240,13 @@ function buildDocument(blocks: readonly FlatBlock[]): PMNode {
           break;
         }
         items.push(
-          listItemType.create(null, paragraphType.create(null, inlineNodes(candidate.runs))),
+          listItemType.create(
+            null,
+            paragraphType.create(
+              { align: candidate.descriptor.align },
+              inlineNodes(candidate.runs),
+            ),
+          ),
         );
         index += 1;
       }
@@ -225,9 +257,14 @@ function buildDocument(blocks: readonly FlatBlock[]): PMNode {
 
     const content = inlineNodes(block.runs);
     if (block.descriptor.kind === 'heading') {
-      topLevel.push(headingType.create({ level: block.descriptor.level }, content));
+      topLevel.push(
+        headingType.create(
+          { level: block.descriptor.level, align: block.descriptor.align },
+          content,
+        ),
+      );
     } else {
-      topLevel.push(paragraphType.create(null, content));
+      topLevel.push(paragraphType.create({ align: block.descriptor.align }, content));
     }
     index += 1;
   }
@@ -426,7 +463,7 @@ function reconcileRegion(
       charMarks[index] = inherited ?? [];
     }
 
-    let descriptor: BlockDescriptor = { kind: 'paragraph' };
+    let descriptor: BlockDescriptor = { kind: 'paragraph', align: 'left' };
     for (let index = line.start; index < line.end; index += 1) {
       const blockIndex = sourceBlock[index] ?? -1;
       if (blockIndex >= 0) {
@@ -615,17 +652,61 @@ export function parseDocument(serialized: string): PMNode {
       `Unsupported .linote format version: ${String(parsed['formatVersion'])}`,
     );
   }
-  if (parsed['schemaVersion'] !== DOCUMENT_SCHEMA_VERSION) {
+  const schemaVersion = parsed['schemaVersion'];
+  if (typeof schemaVersion !== 'number' || !SUPPORTED_SCHEMA_VERSIONS.includes(schemaVersion)) {
     throw new DocumentFormatError(
       `Unsupported document schema version: ${String(parsed['schemaVersion'])}`,
     );
   }
+
+  let document: PMNode;
   try {
-    return PMNode.fromJSON(linoteSchema, parsed['document']);
+    document = PMNode.fromJSON(linoteSchema, parsed['document']);
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'unknown error';
     throw new DocumentFormatError(`Document does not match the LiNote schema: ${detail}`);
   }
+
+  assertDocumentSafe(document);
+  return document;
+}
+
+/**
+ * Rejects documents that would be unsafe to render inside the editor, even if the
+ * JSON shape matched the schema. Links are the only executable surface today.
+ */
+export function assertDocumentSafe(document: PMNode): void {
+  document.descendants((node) => {
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+      if (!isAlignment(node.attrs['align'])) {
+        throw new DocumentFormatError('Document contains an invalid text alignment');
+      }
+    }
+    if (node.type.name === 'heading') {
+      const level = node.attrs['level'];
+      if (level !== 1 && level !== 2 && level !== 3) {
+        throw new DocumentFormatError('Document contains an invalid heading level');
+      }
+    }
+
+    for (const mark of node.marks) {
+      if (mark.type.name === 'link' && !isSafeLinkHref(mark.attrs['href'])) {
+        throw new DocumentFormatError('Document contains an unsafe or malformed link');
+      }
+      if (
+        (mark.type.name === 'text_color' || mark.type.name === 'highlight') &&
+        normalizeHexColour(mark.attrs['color']) === null
+      ) {
+        throw new DocumentFormatError('Document contains an invalid colour');
+      }
+      if (mark.type.name === 'font_size' && normalizeFontSize(mark.attrs['size']) === null) {
+        throw new DocumentFormatError('Document contains an invalid font size');
+      }
+      if (mark.type.name === 'font_family' && !isFontFamilyId(mark.attrs['family'])) {
+        throw new DocumentFormatError('Document contains an invalid font family');
+      }
+    }
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -645,17 +726,17 @@ function escapeHtml(value: string): string {
   });
 }
 
-function safeHref(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-const MARK_ORDER = ['bold', 'italic', 'underline', 'text_color', 'font_size', 'link'];
+const MARK_ORDER = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'text_color',
+  'highlight',
+  'font_family',
+  'font_size',
+  'link',
+];
 
 function markRank(mark: MarkJson): number {
   const rank = MARK_ORDER.indexOf(mark.type);
@@ -676,14 +757,33 @@ function renderRun(run: InlineRun): string {
       case 'underline':
         html = `<u>${html}</u>`;
         break;
-      case 'text_color':
-        html = `<span style="color: ${escapeHtml(String(mark.attrs['color']))}">${html}</span>`;
+      case 'strike':
+        html = `<s>${html}</s>`;
         break;
-      case 'font_size':
-        html = `<span style="font-size: ${escapeHtml(String(mark.attrs['size']))}">${html}</span>`;
+      case 'text_color': {
+        const colour = normalizeHexColour(mark.attrs['color']);
+        if (colour) html = `<span style="color: ${colour}">${html}</span>`;
         break;
+      }
+      case 'highlight': {
+        const colour = normalizeHexColour(mark.attrs['color']);
+        if (colour) {
+          html = `<span style="background-color: ${colour}; color: ${readableTextColour(
+            colour,
+          )}" class="linote-highlight">${html}</span>`;
+        }
+        break;
+      }
+      case 'font_family':
+        html = `<span style="font-family: ${escapeHtml(fontFamilyStack(mark.attrs['family']))}">${html}</span>`;
+        break;
+      case 'font_size': {
+        const size = normalizeFontSize(mark.attrs['size']);
+        if (size) html = `<span style="font-size: ${size}">${html}</span>`;
+        break;
+      }
       case 'link': {
-        const href = safeHref(mark.attrs['href']);
+        const href = isSafeLinkHref(mark.attrs['href']) ? new URL(mark.attrs['href']).href : null;
         if (href) {
           html = `<a href="${escapeHtml(href)}" rel="noopener noreferrer" target="_blank">${html}</a>`;
         }
@@ -713,12 +813,16 @@ export function renderDocumentToHtml(document: PMNode): string {
     const node = document.child(index);
     const name = node.type.name;
     if (name === 'paragraph') {
-      parts.push(`<p>${renderInline(node)}</p>`);
+      const align = blockAlignment(node);
+      const style = align === 'left' ? '' : ` style="text-align: ${align}"`;
+      parts.push(`<p${style}>${renderInline(node)}</p>`);
       continue;
     }
     if (name === 'heading') {
       const level = Math.min(3, Math.max(1, Number(node.attrs.level) || 1));
-      parts.push(`<h${level}>${renderInline(node)}</h${level}>`);
+      const align = blockAlignment(node);
+      const style = align === 'left' ? '' : ` style="text-align: ${align}"`;
+      parts.push(`<h${level}${style}>${renderInline(node)}</h${level}>`);
       continue;
     }
     if (name === 'bullet_list' || name === 'ordered_list') {

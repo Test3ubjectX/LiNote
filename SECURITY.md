@@ -10,16 +10,20 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Implemented controls (Phases 0–1)
+## Implemented controls (Phases 0–2)
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
-- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phase 1 added no permissions.
+- Tauri capability allowlist contains only `core:default`; there is no shell, unrestricted filesystem, network, or SQL command. Phases 1–2 added no permissions.
 - The window CSP restricts scripts/styles to the app and permits IPC plus the Vite dev websocket only.
 - Frontend IPC goes through one typed wrapper. Commands accept typed values, never SQL or arbitrary paths, and validate label/value bounds in the store.
 - SQLite uses parameterized statements, WAL, foreign keys, a busy timeout, and `PRAGMA user_version` migrations. A newer schema is rejected. The database lives in the Tauri app-data directory with directory mode `0700` and database file mode `0600` on Unix.
 - The Phase 0 harness renders note-model HTML with escaping and drops unsafe link protocols (`javascript:` etc.).
-- The Phase 1 interface makes no network calls and stores no note content. Its only persisted frontend state is the appearance preference (`mode`, `accent`, `customAccent`) under `linote.appearance.v1`; it contains no note text, paths, or identifiers.
+- The Phase 2 editor renders content through ProseMirror DOM construction, not raw HTML injection. Links are limited to absolute `http`, `https`, and `mailto`; unsafe links are rejected at paste parsing, the link dialog, and `.linote` document validation. In-editor link clicks are intercepted so the webview never navigates.
+- Document parsing rejects unknown schema versions, unsafe link schemes, invalid colours, font sizes/families, alignment, and heading levels. Reconciliation self-checks that the edited plain text is reproduced exactly.
+- Highlight marks compute a theme-independent readable foreground, preventing low-contrast text over pale or dark highlights.
+- The Phase 1/2 interface makes no network calls and stores no note content. Its only persisted frontend state is the appearance preference (`mode`, `accent`, `customAccent`) under `linote.appearance.v1`; it contains no note text, paths, or identifiers. Editor content is memory-only in Phase 2.
+- No note content is logged. The editor adds no Tauri permissions; the capability allowlist remains `core:default`.
 - Icon-only controls require an accessible label and tooltip; the shared control components enforce this. Menus and tabs use explicit ARIA state and keyboard handling.
 - `lucide-react` was reviewed under the dependency policy: one tree-shaken icon library, no runtime network behaviour, no telemetry, ISC licence.
 - CI uses read-only repository permissions and no secrets. The workflow has not yet run on GitHub because no remote is configured.
@@ -44,7 +48,8 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 ## Verification plan
 
 - Unit and property tests for serializers, parsers, plain projection/reconciliation, path validation, SQL repository, migration, and close/Undo lifecycle.
-- Component tests for theme resolution, appearance persistence, menu/tab semantics, and disabled-state honesty; Playwright checks the shell and prototype in Chromium.
+- Component tests for theme resolution, appearance persistence, menu/tab semantics, and disabled-state honesty; Playwright checks the shell, editor, plain-mode round trips, link rejection, and prototype in Chromium.
+- Model tests cover unsafe link rejection, invalid schema attributes, serialization versions, and the 5,000-word reconciliation path.
 - Fuzz malformed `.linote`, Markdown, and large text inputs; test resource limits and recovery.
 - Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
 - Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.

@@ -1,58 +1,159 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { EditorState } from 'prosemirror-state';
+import { TextSelection } from 'prosemirror-state';
 import { FormattingToolbar } from './FormattingToolbar';
+import { createDocumentEditorState } from '../../editor/editorState';
+import { createEmptyDocument } from '../../editor/model/document';
+import { linoteSchema } from '../../editor/model/schema';
+import type { EditingMode } from '../workspace/useWorkspace';
+
+function documentWith(content: 'bold' | 'heading' | 'font') {
+  const paragraph = linoteSchema.nodes['paragraph'];
+  const heading = linoteSchema.nodes['heading'];
+  const doc = linoteSchema.nodes['doc'];
+  const bold = linoteSchema.marks['bold'];
+  const fontFamily = linoteSchema.marks['font_family'];
+  if (!paragraph || !heading || !doc || !bold || !fontFamily) throw new Error('schema');
+
+  if (content === 'bold') {
+    return doc.create(null, [
+      paragraph.create(null, [
+        linoteSchema.text('bold', [bold.create()]),
+        linoteSchema.text(' normal'),
+      ]),
+    ]);
+  }
+  if (content === 'heading') {
+    return doc.create(null, [heading.create({ level: 2 }, linoteSchema.text('Title'))]);
+  }
+  return doc.create(null, [
+    paragraph.create(null, [linoteSchema.text('styled', [fontFamily.create({ family: 'serif' })])]),
+  ]);
+}
+
+function select(state: EditorState, from: number, to: number): EditorState {
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, from, to)));
+}
+
+function Harness({
+  initial,
+  mode = 'rich',
+  onModeChange = vi.fn(),
+  onOpenLink = vi.fn(),
+}: {
+  initial: EditorState;
+  mode?: EditingMode;
+  onModeChange?: (mode: EditingMode) => void;
+  onOpenLink?: () => void;
+}) {
+  const [state, setState] = useState(initial);
+  return (
+    <FormattingToolbar
+      state={state}
+      mode={mode}
+      onDispatch={(transaction) => setState((current) => current.apply(transaction))}
+      onFocusEditor={() => undefined}
+      onOpenLink={onOpenLink}
+      onModeChange={onModeChange}
+    />
+  );
+}
 
 describe('FormattingToolbar', () => {
-  it('renders labelled controls and tooltips', () => {
-    render(<FormattingToolbar />);
+  it('renders connected controls with labels and tooltips', () => {
+    render(<Harness initial={createDocumentEditorState(createEmptyDocument())} />);
 
     expect(screen.getByRole('toolbar', { name: 'Formatting' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('title', 'Bold');
     expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert link' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Align left' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Font family' })).toBeInTheDocument();
     expect(screen.getByLabelText('Text colour')).toBeInTheDocument();
-    expect(screen.getByTestId('formatting-toolbar')).toHaveTextContent('Preview');
+    expect(screen.getByRole('button', { name: 'Rich' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('toggles mark and alignment pressed states', async () => {
+  it('reflects active, inactive, and mixed selection formatting', () => {
+    const base = createDocumentEditorState(documentWith('bold'));
+
+    const { rerender } = render(<Harness initial={select(base, 1, 5)} />);
+    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+
+    rerender(<Harness key="inactive" initial={select(base, 6, 12)} />);
+    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
+
+    rerender(<Harness key="mixed" initial={select(base, 1, 12)} />);
+    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'mixed');
+  });
+
+  it('dispatches formatting commands and updates the control state', async () => {
     const user = userEvent.setup();
-    render(<FormattingToolbar />);
+    const initial = select(createDocumentEditorState(documentWith('bold')), 6, 12);
+    render(<Harness initial={initial} />);
 
     const bold = screen.getByRole('button', { name: 'Bold' });
-    expect(bold).toHaveAttribute('aria-pressed', 'true');
-    await user.click(bold);
     expect(bold).toHaveAttribute('aria-pressed', 'false');
-
-    const italic = screen.getByRole('button', { name: 'Italic' });
-    await user.click(italic);
-    expect(italic).toHaveAttribute('aria-pressed', 'true');
-
-    const right = screen.getByRole('button', { name: 'Align right' });
-    await user.click(right);
-    expect(right).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Align left' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    await user.click(bold);
+    expect(bold).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('keeps select and colour values in visual state only', async () => {
+  it('reflects heading, font family, and link state', () => {
+    const headingState = select(createDocumentEditorState(documentWith('heading')), 1, 1);
+    const { rerender } = render(<Harness initial={headingState} />);
+    expect(screen.getByRole('combobox', { name: 'Paragraph style' })).toHaveValue('h2');
+
+    const fontState = select(createDocumentEditorState(documentWith('font')), 1, 7);
+    rerender(<Harness key="font" initial={fontState} />);
+    expect(screen.getByRole('combobox', { name: 'Font family' })).toHaveValue('serif');
+  });
+
+  it('opens the link dialog and switches editing mode', async () => {
     const user = userEvent.setup();
-    render(<FormattingToolbar />);
+    const onOpenLink = vi.fn();
+    const onModeChange = vi.fn();
+    render(
+      <Harness
+        initial={createDocumentEditorState(createEmptyDocument())}
+        onOpenLink={onOpenLink}
+        onModeChange={onModeChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Insert link' }));
+    expect(onOpenLink).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    expect(onModeChange).toHaveBeenCalledWith('plain');
+  });
+
+  it('disables formatting controls in plain mode while keeping the mode switch', () => {
+    render(<Harness initial={createDocumentEditorState(createEmptyDocument())} mode="plain" />);
+
+    expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Font family' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Plain' })).toBeEnabled();
+  });
+
+  it('applies font family and size selections', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={select(createDocumentEditorState(documentWith('bold')), 1, 12)} />);
 
     const family = screen.getByRole('combobox', { name: 'Font family' });
-    await user.selectOptions(family, 'serif');
-    expect(family).toHaveValue('serif');
+    await user.selectOptions(family, 'mono');
+    expect(family).toHaveValue('mono');
 
     const size = screen.getByRole('combobox', { name: 'Font size' });
-    await user.selectOptions(size, '24');
-    expect(size).toHaveValue('24');
+    await user.selectOptions(size, '24px');
+    expect(size).toHaveValue('24px');
+  });
 
+  it('applies a text colour from the colour input', () => {
+    render(<Harness initial={select(createDocumentEditorState(documentWith('bold')), 6, 12)} />);
     const colour = screen.getByLabelText('Text colour');
+
     fireEvent.change(colour, { target: { value: '#ff0000' } });
     expect(colour).toHaveValue('#ff0000');
+    expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
   });
 });
