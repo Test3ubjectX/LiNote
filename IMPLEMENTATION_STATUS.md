@@ -1,9 +1,9 @@
 # Implementation Status
 
-**Overall:** Phase 4 standard TXT/Markdown file operations complete on Fedora Linux 44 (x86_64); no proprietary document format is introduced or required
+**Overall:** Phase 5 productivity features complete on Fedora Linux 44 (x86_64); Phase 0–4 behaviour preserved
 **Last updated:** 2026-11-25
-**Current phase:** Phase 4 complete — awaiting review and explicit approval to start Phase 5
-**Repository:** Local Git repository on `main`. Phase 0 `c5bda4e`, Phase 1 `32dff69`, Phase 2 `973a661`, Phase 3 `4ed84b3`; Phase 4 changes are uncommitted pending review. Git identity is configured; no remote is set. Nothing was committed, pushed, reset, cleaned, or stashed.
+**Current phase:** Phase 5 complete — awaiting review and explicit approval to start Phase 6
+**Repository:** Local Git repository on `main`. Phase 0 `c5bda4e`, Phase 1 `32dff69`, Phase 2 `973a661`, Phase 3 `4ed84b3`, Phase 4 `d901498`; Phase 5 changes are uncommitted pending review. Git identity is configured; no remote is set. Nothing was committed, pushed, reset, cleaned, or stashed by this work.
 
 ## Environment used for validation
 
@@ -13,13 +13,16 @@
 | Node.js / npm | 24.22.3 / 11.19.1 |
 | Rust / Cargo | 1.100.0 / 1.100.0 |
 | Tauri CLI / `tauri` crate | 2.12.6 / 2.12.7 |
-| Tauri dialog plugin | 2.8.4 (`rfd` 0.17.2) |
+| Tauri dialog plugin | 2.8.4 |
 | Tauri single-instance plugin | 2.5.5 |
 | GTK 3 / WebKitGTK 4.1 | 3.24.52 / 2.54.2 |
 | SQLite / rusqlite | 3.51.2 bundled / 0.43.0 |
 | React / TypeScript / Vite | 19.3.1 / 6.0.3 / 8.3.8 |
 | ProseMirror | view 1.44.0, model 1.25.13, state 1.4.4, commands 1.7.2, keymap 1.2.3, schema-list 1.6.1 |
-| Markdown parser | `markdown-it` 14.3.3, `@types/markdown-it` 14.2.0 |
+| Markdown parser | `markdown-it` 14.3.3 |
+| Spell checking | `spellbook` 0.4.2 + system Hunspell dictionaries (en_US verified) |
+| Backup | `zip` 2.6.1, `sha2` 0.10.9, `tempfile` 3.27.0 |
+| Printing/PDF | `webkit2gtk` 2.0.2, `gtk` 0.18.2, `glib` 0.18.5 |
 | Vitest / Playwright | 5.1.1 / 1.65.1 |
 
 ## Phase tracking
@@ -30,48 +33,49 @@
 | 1. Design system and main application interface | Complete | Commit `32dff69`. |
 | 2. Document editor and editing engine | Complete | Commit `973a661`. |
 | 3. Persistent notes, tab management, session recovery | Complete | Commit `4ed84b3`. |
-| 4. Standard file formats and document interoperability | Complete | External TXT/Markdown only; schema v3; see below. |
-| 5. Product polish and integration | Not started | Awaits explicit approval. |
-| 6. Security, performance, compatibility | Not started | Debian/package validation, audits, fuzzing, profiling. |
+| 4. Standard file formats and document interoperability | Complete | Commit `d901498`; native dialog smoke test remains unverified. |
+| 5. Productivity features | Complete | Find/replace, spell check, print/PDF, backup/restore; see below. |
+| 6. Security, performance, compatibility | Not started | Awaits explicit approval; includes audits/fuzzing/Debian validation and remaining polish. |
 | 7. Release candidate and first release | Not started | AppImage/RPM/DEB artifacts, signatures, installer, release notes. |
 
-## Completed in Phase 4
+## Completed in Phase 5
 
-- **Format policy:** exactly `.txt` and `.md`. `.linote` is removed as a user-facing format and documentation claim; the internal versioned ProseMirror envelope remains SQLite-only.
-- **Codec layer:** `src/editor/formats` contains independent TXT and Markdown codecs, extension/name helpers, and formatting-loss detection. No codec imports React, editor state, SQLite, or Tauri.
-- **TXT:** UTF-8 with optional BOM, CRLF/CR/LF normalization, blank-line and Unicode preservation, empty-file handling, control-character rejection. Export is the plain projection with LF endings and no inserted Markdown/HTML markers.
-- **Markdown:** CommonMark 0.30 via `markdown-it` 14 with GFM strikethrough; HTML disabled; headings 1–3, paragraphs, bold, italic, strikethrough, flat bullet/ordered lists, and safe `http`/`https`/`mailto` links. BOM/CRLF handling, escaping, nested emphasis, unsafe-link rejection, control-character rejection, and documented flattening for headings 4–6, nested lists, code blocks, tables, images, and HTML.
-- **Loss disclosure:** Detects unsupported/omitted formatting per format independently from the UI; the dialog lists affected features, explains that LiNote keeps them, and allows Cancel or Save anyway. No warning when nothing is lost.
-- **Canonical document:** External export never mutates the internal document. Rich content survives TXT/Markdown saves and tab restore.
-- **SQLite schema v3:** Nullable `external_path`, `external_format`, `external_fingerprint`, `external_mtime_ms`, `external_size_bytes`, `external_saved_at_ms`, and `external_saved_revision`, plus an index. Migration 3 is transactional and preserves all Phase 0/3 data.
-- **Repositories/Tauri commands:** create a file-associated tab, associate after Save As, record an external save, and expose typed commands. Temporary notes stay `is_temporary=1`; Import never associates.
-- **Rust file boundary:** native open/save dialogs, a session allowlist of dialog-selected and stored association paths, UTF-8 validation, 10 MiB limit, 4096-byte absolute paths without `..`, `.txt`/`.md` only, final-component symlink rejection, read-only protection, atomic temp-file+rename writes, permission preservation, stable error codes, FNV-1a size/mtime/content fingerprints.
-- **Controller workflows:** Open, Import, Save, Save As, overwrite confirmation, changed-file Reload/Overwrite/Cancel, deleted-file Save As, reload persistence, per-note serialization, flush before encode, no false saved state, Save/Discard/Cancel when closing a stale file tab, and recovery of internal content through SQLite autosave.
-- **UI:** File menu actions; Ctrl+O/S/Shift+S; external filename tab titles; external dirty indicator; rename disabled for associated tabs; loss/overwrite/conflict/reload/close dialogs using existing tokens.
-- **Separation:** SQLite autosave remains a 500 ms internal persistence mechanism; it never writes user files. External saves are explicit and update metadata only after a successful write.
-- **Dependencies:** `markdown-it` parses Markdown and is lazy-loaded so it is not in the startup bundle; `tauri-plugin-dialog` is used from Rust only. Tauri capabilities remain `core:default`.
+- **Find/replace:** compact inline bar, Ctrl+F/H, F3/Shift+F3, case-sensitive and whole-word toggles, current/total counts, all-match highlighting, previous/next, Replace, Replace All, live updates after edits, no-match feedback, and Escape close.
+- **Search engine:** literal Unicode-aware matching with escaped regex characters; rich matches mapped to ProseMirror positions; plain matches can cross line breaks.
+- **Rich replacement:** one undoable transaction for Replace All; inserted text inherits marks at the start of the replaced text; untouched formatting/block attributes remain. Selection navigation and history verified.
+- **Plain replacement:** native textarea editing command (with `setRangeText` fallback) preserves native undo/redo; Replace All is one undo step in the tested WebKit/Chromium flow.
+- **Search/spell decorations:** ProseMirror plugins and a transparent plain-mode mirror; decoration transactions have `docChanged = false` and do not touch canonical content or undo history.
+- **Spell checking backend:** `spellbook` parses system Hunspell `.aff`/`.dic` files from fixed directories; installed languages are listed; one dictionary is loaded at a time; bounded word batches and suggestions; no remote calls. en_US loading was verified against the system dictionary.
+- **Spell checking frontend:** 450 ms debounce, per-language cache, unique candidate words only, URL/email/digit/acronym/link filtering, suggestion context menu, Ignore, Add to dictionary, enable/disable, language selection, and installation guidance when dictionaries are absent.
+- **Spell preferences:** `spell.enabled`, `spell.language`, and `spell.personal` persist in the existing `settings` table; no schema migration was needed. Ignore is session-only.
+- **Printing:** print-only DOM portalled to `body`, light A4 layout via `@media print`, document-only content from the canonical renderer or plain draft, WebKitGTK print dialog through the Tauri WebView, all app chrome/decorations excluded.
+- **PDF export:** native `.pdf` save dialog, flush before generation, WebKitGTK `PrintOperation` with A4 page setup and output URI, temporary file plus atomic rename, non-empty output check, no association or saved-state changes.
+- **Backup:** `.linote-backup` ZIP containing `manifest.json` and `linote.db`; SQLite online backup under the store lock; format/version/timestamp/app version/schema/SHA-256/size metadata; validates the generated archive before renaming; `0600` output.
+- **Restore:** explicit confirmation, path/entry/symlink/duplicate/unknown-entry/size/checksum/version/schema validation, private staging, older-schema migration, SQLite integrity checks, `linote.db.pre-restore` safety copy, rollback on failure, interrupted-restore marker recovery, and WebView reload after success.
+- **UI/integration:** File Print/Export PDF/Backup/Restore, Edit Find/Replace/Find next/previous, Tools spell toggle/settings; Ctrl+F/H/P, F3/Shift+F3; status/notice feedback; existing theme and dialog tokens.
+- **Security:** no new Tauri capabilities; spell checking local-only; backup entry paths never used verbatim; print/PDF uses escaping renderer; all filesystem work remains in Rust.
 
 ## Partially completed or deliberately deferred
 
-- **Native dialog interaction:** the Rust commands and dialog configuration are built, but native open/save dialog interaction cannot be automated in this environment (no WebDriver for the WebKitGTK window). File service behaviour is covered with an injected fake in controller tests.
-- **True Process shutdown during a file write:** atomic temporary-file writes prevent a partial target file, and shutdown awaits the controller mutation chain within the existing 2 s timeout. A hard kill during a write was not automated.
-- **Reload recovery copy:** reload replaces the internal document after confirmation; no second durable copy of the previous canonical document is kept. SQLite rollback/WAL covers interrupted writes, not deliberate reload replacement.
-- **Per-tab zoom persistence:** unchanged from Phase 3; zoom resets to 100% on restart.
-- **Native dark/close screenshots and X-button/Alt+F4 automation:** still manual/unavailable.
-- **CI on GitHub:** workflow exists but has not run because no remote is configured.
-- **Deferred:** Debian/packages, dependency/license auditing beyond `npm audit`, fuzzing, profiling, AppImage/RPM/DEB, update checks.
+- **Native print/PDF dialog execution:** generated print/PDF content and command boundaries are tested, but actual native print dialogs and WebKit PDF output could not be automated in this environment. Manual verification remains required.
+- **Native file/backup dialogs:** the Phase 4 native dialog smoke test was never reported complete; Phase 5 backup dialog interaction also remains manually unverified.
+- **Print preview:** only the platform WebKitGTK print dialog is available; no custom preview.
+- **PDF pagination/page numbers:** pagination comes from WebKit; page numbers are not added.
+- **Spell dictionary installation:** dictionaries are system packages, not bundled. Changing installed dictionaries requires reopening LiNote; no live rescan.
+- **Backup encryption/scheduling/cloud:** explicitly out of scope.
+- **CI:** workflow exists but has not run on GitHub because no remote is configured.
+- **Deferred to Phase 6/7:** Debian/package validation, Rust dependency auditing/fuzzing/profiling, AppImage/RPM/DEB, update notifications, remaining product polish.
 
 ## Known issues and limitations
 
-- Markdown cannot represent underline, colour, highlight, font family/size, or non-left alignment; these are omitted only after disclosure.
-- Markdown import flattens nested lists and imports headings 4–6 as paragraphs; code/table/image/HTML content is preserved as readable text, not structure.
-- TXT export intentionally contains no list markers or other formatting syntax. The file is the same projection shown in plain mode.
-- Final-component symbolic links are rejected for external files; parent-directory symlinks are not separately resolved.
-- Conflict detection is for accidental external edits, not deliberate forgery.
-- A failed external write leaves the external dirty indicator set and keeps the internal note; the user can retry or use Save As.
-- A save failing at the SQLite layer still leaves the note unsaved in memory and shows “Save failed”, as in Phase 3.
-- Closing the final tab leaves the normal empty state; no new note is auto-created.
-- If the process is killed without the close handler, up to the 500 ms SQLite debounce may be lost; committed saves and workspace transactions survive.
+- Find in rich mode operates within text blocks; plain mode supports cross-line matches. Rich replacement is single-line.
+- Plain Replace All relies on native `execCommand('insertText')`; the fallback path may not preserve native undo in environments without `execCommand`.
+- Spell checking depends on Hunspell dictionary packages; suggestions are dictionary-driven.
+- Print/PDF output may differ with WebKitGTK versions; page numbers are absent; PDF export requires the print-to-file backend.
+- Backups are unencrypted and do not include external TXT/Markdown files; they include external absolute paths as recorded, which may be invalid on another machine.
+- Restore replaces rather than merges. The safety copy is retained at `linote.db.pre-restore`.
+- A hard process kill during a non-restore external save is still bounded by the Phase 4 atomic-write design; autosave remains the internal recovery path.
+- A malformed stored document is removed from the workspace with a warning while its row is retained, as in Phase 3.
 
 ## Build and test status (executed 2026-11-25)
 
@@ -80,65 +84,53 @@
 | TypeScript | `npm run typecheck` | Pass |
 | ESLint | `npm run lint` | Pass |
 | Prettier | `npm run format:check` | Pass |
-| Frontend tests | `npx vitest run` | Pass, 24 files / 213 tests |
-| Playwright | `npm run test:e2e` | Pass, 19 tests (Chromium preview) |
+| Frontend tests | `npx vitest run` | Pass, 33 files / 251 tests |
+| Playwright | `npm run test:e2e` | Pass, 21 tests (Chromium preview) |
 | Rust formatting | `cargo fmt --all --check` | Pass |
 | Clippy | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Pass |
-| Cargo tests | `cargo test --workspace --locked` | Pass, 37 tests (29 store + 8 file I/O) |
-| Frontend production build | `npm run build` | Pass; main JS 429.10 kB (132.99 kB gzip), lazy Markdown chunk 108.19 kB (48.23 kB gzip), document 62.73 kB, backend 65.44 kB, CSS 21.71 kB |
+| Cargo tests | `cargo test --workspace --locked` | Pass, 53 tests (31 store + 22 Tauri module tests) |
+| Frontend production build | `npm run build` | Pass; main JS 460.88 kB (142.47 kB gzip), Markdown chunk 108.19 kB (48.23 kB gzip), CSS 25.27 kB (5.22 kB gzip); below the 500 kB warning threshold |
 | Tauri release build | `npm run tauri:build -- --no-bundle` | Pass; `target/release/linote` |
+| Native launch | `timeout 6s ./target/release/linote` | Starts without panic/error; existing schema-v3 workspace opened |
 | Dependency audit | `npm audit --audit-level=high` | 0 vulnerabilities |
-| Native migration | launch release binary against the existing v2 database | v2→v3; 1 note and 1 tab preserved; external columns NULL; directory `0700`, DB `0600` |
-| Native file dialogs | manual interaction | Not automated in this environment |
+| Native dictionaries | installed `en_US` Hunspell load/check/suggest | Pass |
+| Native print/PDF/backup dialogs | manual desktop interaction | Not automated in this environment |
 
-### Migration and file tests (Rust)
+### Rust tests
 
-- Fresh v3 database creates all tables and columns.
-- Phase 0 v1 → v3 retains validation data.
-- Phase 3 v2 → v3 retains notes and workspace tabs; existing notes stay temporary with NULL external metadata.
-- Conflicting schema causes Phase 4 migration rollback with `user_version` still 2 and no later columns.
-- Reopen/migration is idempotent; newer schema is rejected.
-- Associations survive reopen; extension/path/fingerprint validation and matching-path record saves are enforced.
-- Rename advances an in-sync external revision but not an already-stale one.
-- File I/O covers BOM/CRLF, invalid UTF-8/UTF-16, size/path/traversal limits, symlinks, read-only files, atomic conflicts, deleted files, and temporary cleanup.
+- **Store (31):** fresh/migrated schemas, rollback, newer-schema rejection, notes/workspace/settings, associations, revision conflicts, close retention, backup/restore API, and reopen persistence.
+- **Tauri modules (22):** file I/O and path/symlink/encoding/conflict limits; spell dictionary validation, embedded dictionary checks/suggestions, and installed en_US loading; print/PDF path validation and symlink/read-only rejection; backup creation/validation/restore, empty/multi-tab/file-associated workspace snapshots, traversal/symlink/duplicate/missing-entry/corrupt-checksum/bad-version rejection, failed-restore rollback/safety copy, and restart persistence.
 
-### Controller and UI tests (Vitest)
+### Frontend and browser tests
 
-- TXT and Markdown codecs: empty files, Unicode, BOM, CRLF/LF, blank lines, large text, headings, emphasis, strikethrough, lists, links, escaping, nested marks, malformed Markdown, unsafe schemes, HTML literals, unsupported formatting, and round trips.
-- Formatting-loss detection independently from the UI.
-- Open TXT/Markdown, already-open activation, parse failure without a partial tab, Import independence, Save As association, restart persistence, TXT loss warning/cancel/continue, no-loss no-warning, pending-autosave flush, typing during save, conflict cancel/overwrite/reload, deleted-file Save As, failed write recovery, repeated saves, and duplicate Save As prevention.
-- File dialogs (loss/overwrite/conflict/reload/close), menu actions, Ctrl+O/S/Shift+S, filename tab titles, external dirty indicator, and disabled rename for associated tabs.
-- Closing a stale file tab with Save, Discard, and Cancel; Cancel keeps the tab.
+- **Vitest:** search/replace (navigation, counts, case/whole-word, Unicode, punctuation, empty/repeated queries, rich mark preservation, undo, block structure), spell hooks (misspellings, suggestions, ignore, personal words, enable/disable, language, unavailable guidance), spell preferences persistence, spell decorations, print HTML escaping/layout/plain mode, find bar, spell/restore dialogs, backup menu flows, print/PDF flows, plus all Phase 0–4 regressions.
+- **Playwright:** find/replace in rich and plain mode including highlight counts and native undo, plus all previous shell/editor/tab/theme/link/reload/prototype flows.
 
-### Browser flows (Playwright)
+## Phase 5 acceptance checklist
 
-- Shell regions/menu, themes, narrow layout, rich formatting, plain-mode round-trip, links, independent tabs, undo/redo menu state, zoom, tab reorder/rename/overflow, reload restoration, close/Undo, and Phase 0 prototype regression. File menu now exposes Open/Import/Save states; native dialogs are not automated.
-
-## Phase 4 acceptance checklist
-
-- [x] TXT and Markdown are the only external formats; no proprietary extension is required or introduced.
-- [x] Rich-text editing remains fully functional; the canonical document stays in SQLite.
-- [x] TXT export preserves text/line structure and intentionally removes formatting without markers.
-- [x] Markdown export preserves supported Markdown formatting with escaping and safe links.
-- [x] Unsupported formatting is disclosed; loss detection is tested independently.
-- [x] Exporting never damages the internal canonical document.
-- [x] Open, Save, Save As, and Import work for both formats. Open and Import are distinct; already-open files activate their tab.
-- [x] Associations survive restart; temporary/file-associated notes are distinct.
-- [x] SQLite autosave is independent of external saving; external saves are serialised and explicit.
-- [x] External changes cannot be silently overwritten (Reload/Overwrite/Cancel); deleted files offer Save As.
-- [x] Failed/cancelled operations do not change the association or claim success.
-- [x] Existing notes and session restoration remain intact across migration.
-- [x] Migration 2→3 preserves Phase 3 data; fresh creation, rollback, and newer-version rejection tested.
-- [x] Tauri permissions remain `core:default`; all filesystem work is in Rust.
-- [x] File handling and security tests pass (encoding, size, traversal, symlink, read-only, conflict, atomic write).
-- [x] Relevant Phase 0–3 regression tests pass.
-- [x] Documentation describes the new format policy, dialect, loss behaviour, conflicts, storage, and shortcuts.
-- [x] The application builds successfully (`target/release/linote`).
+- [x] Find works in both editor modes with highlights, counts, navigation, case, and whole-word modes.
+- [x] Replace/Replace All preserve unaffected formatting and work in both modes.
+- [x] Rich replacement uses undoable ProseMirror transactions; plain replacement preserves native undo in tested flows.
+- [x] Spell checking is local/offline and never transmits document content.
+- [x] Spell checking only decorates text; it never edits content automatically.
+- [x] Printing produces a clean document-only layout.
+- [x] PDF export preserves supported structure/formatting via the print renderer.
+- [x] PDF export does not alter the TXT/Markdown association or saved state.
+- [x] Manual backups include the complete internal workspace database.
+- [x] Backup creation uses SQLite's online backup API and validates the archive.
+- [x] Restore validates format/version/entries/checksum/schema/integrity before replacement.
+- [x] Failed restore rolls back to the safety copy and preserves the existing database.
+- [x] Successful restore recovers notes, formatting, tabs, settings, and workspace state; the app reloads.
+- [x] Existing Phase 0–4 behaviour and tests remain intact.
+- [x] Backup/restore security paths are tested (traversal, symlink, corruption, version, rollback).
+- [x] Documentation reflects the implementation and known limitations.
+- [x] The application builds successfully in the available environment.
 
 ## Required user action
 
-- Review the uncommitted Phase 4 changes and create the commit (nothing was committed or pushed by this work).
-- Explicitly approve Phase 5 before any further phase work begins.
+- Review the uncommitted Phase 5 changes and create a commit if satisfied (nothing was committed or pushed by this work).
+- Manually verify native print, PDF export, and backup/restore dialogs in `npm run tauri:dev`, plus the outstanding Phase 4 native Open/Save/Save As smoke test.
+- Explicitly approve Phase 6 before any further phase work begins.
 
 ## Update rules
 

@@ -265,6 +265,7 @@ export class WorkspaceController {
   private mutationChain: Promise<void> = Promise.resolve();
   private started = false;
   private disposed = false;
+  private persistenceSuspended = false;
 
   constructor(
     private readonly repository: WorkspaceRepository,
@@ -420,7 +421,22 @@ export class WorkspaceController {
     this.schedulePendingExpiries();
   }
 
+  /** Freezes timers before a restore replaces the database contents. */
+  suspendPersistence = (): void => {
+    this.persistenceSuspended = true;
+    for (const timer of this.saveTimers.values()) clearTimeout(timer);
+    for (const timer of this.viewTimers.values()) clearTimeout(timer);
+    this.saveTimers.clear();
+    this.viewTimers.clear();
+  };
+
+  resumePersistence = (): void => {
+    this.persistenceSuspended = false;
+    this.resumeTimers();
+  };
+
   private scheduleSave(noteId: string): void {
+    if (this.persistenceSuspended) return;
     const existing = this.saveTimers.get(noteId);
     if (existing) clearTimeout(existing);
     this.saveTimers.set(
@@ -433,6 +449,7 @@ export class WorkspaceController {
   }
 
   private scheduleViewSave(noteId: string): void {
+    if (this.persistenceSuspended) return;
     const existing = this.viewTimers.get(noteId);
     if (existing) clearTimeout(existing);
     this.viewTimers.set(
@@ -1329,7 +1346,7 @@ export class WorkspaceController {
   private async performFlush(noteId: string, reason: string): Promise<boolean> {
     const tab = this.findTab(noteId);
     if (!tab) return true;
-    if (this.disposed) return false;
+    if (this.disposed || this.persistenceSuspended) return false;
 
     let session = tab.session;
     if (session.mode === 'plain' && session.draft !== session.projection) {

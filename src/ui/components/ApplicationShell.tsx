@@ -4,23 +4,39 @@ import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { BackupRestoreDialog } from './BackupRestoreDialog';
 import { EditorWorkspace } from './EditorWorkspace';
 import { useFileDialogs } from './FileDialogs';
+import { FindBar } from './FindBar';
 import { FormattingToolbar } from './FormattingToolbar';
 import { LinkDialog } from '../../editor/view/LinkDialog';
 import { MenuBar } from './MenuBar';
+import { PrintDocument, printHtmlForSession } from './PrintDocument';
+import { SpellContextMenu } from './SpellContextMenu';
+import { SpellcheckDialog } from './SpellcheckDialog';
 import { StatusBar } from './StatusBar';
 import { TabBar } from './TabBar';
 import { UndoToast } from './UndoToast';
 import { currentLinkHref, removeLink, setLink } from '../../editor/commands';
+import { suggestedPdfFileName } from '../../editor/formats';
+import { displayFileName } from '../../editor/formats';
 import { projectDocument } from '../../editor/model/document';
+import { collectSpellText, spellRangesForWords } from '../../editor/search';
+import type { RichSearchMatch, TextMatch } from '../../editor/search';
 import {
   computeDocumentStatistics,
   lineColumnAtPosition,
   lineColumnToOffset,
 } from '../../editor/statistics';
+import type { PlainTextEditorHandle } from '../../editor/view/PlainTextEditor';
+import { getBackupService } from '../../lib/backup';
+import type { BackupSummary } from '../../lib/backup';
 import { backend, isTauriRuntime } from '../../lib/backend';
+import { getPrintService } from '../../lib/printing';
 import { createMenuDefinitions } from '../menus/menuDefinitions';
+import { useFindReplace } from '../find/useFindReplace';
+import { useSpellPreferences } from '../spell/useSpellPreferences';
+import { useSpellcheck } from '../spell/useSpellcheck';
 import { useWorkspace } from '../workspace/useWorkspace';
 import type { EditingMode } from '../workspace/useWorkspace';
 import '../styles/controls.css';
@@ -29,13 +45,41 @@ import '../styles/shell.css';
 
 const SHUTDOWN_FLUSH_TIMEOUT_MS = 2_000;
 
+interface SpellMenuState {
+  readonly x: number;
+  readonly y: number;
+  readonly word: string;
+  readonly from: number;
+  readonly to: number;
+  readonly suggestions: readonly string[];
+}
+
+type PrintJob = { readonly kind: 'print' } | { readonly kind: 'pdf'; readonly path: string };
+
+function messageFromError(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 export function ApplicationShell() {
   const fileDialogs = useFileDialogs();
   const workspace = useWorkspace(undefined, { interactions: fileDialogs.interactions });
+  const spellPrefs = useSpellPreferences();
+  const backupService = useMemo(() => getBackupService(), []);
+  const printService = useMemo(() => getPrintService(), []);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [taskNotice, setTaskNotice] = useState<string | null>(null);
+  const [spellSettingsOpen, setSpellSettingsOpen] = useState(false);
+  const [spellMenu, setSpellMenu] = useState<SpellMenuState | null>(null);
+  const [restoreCandidate, setRestoreCandidate] = useState<{
+    readonly summary: BackupSummary;
+    readonly path: string;
+  } | null>(null);
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
+  const plainEditorRef = useRef<PlainTextEditorHandle | null>(null);
   const flushAllRef = useRef(workspace.flushAll);
 
   const activeTab = workspace.activeTab;
@@ -60,12 +104,79 @@ export function ApplicationShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorState, draft, plainCaret, session?.mode]);
 
+  const find = useFindReplace({
+    session,
+    editorView,
+    plainEditorRef,
+    tabId: workspace.activeTabId,
+  });
+
+  const spellDocument = mode === 'rich' ? (editorState?.doc ?? null) : null;
+  const spellDraft = mode === 'plain' ? (draft ?? '') : '';
+  const spellText = useMemo(
+    () => (!spellPrefs.enabled ? '' : spellDocument ? collectSpellText(spellDocument) : spellDraft),
+    [spellPrefs.enabled, spellDocument, spellDraft],
+  );
+
+  const spell = useSpellcheck({
+    text: spellText,
+    enabled: spellPrefs.enabled,
+    language: spellPrefs.language,
+    personalWords: spellPrefs.personalWords,
+  });
+
+  const richSearchMatches = useMemo(
+    () =>
+      mode === 'rich'
+        ? (find.matches as readonly RichSearchMatch[]).map(({ from, to }) => ({ from, to }))
+        : [],
+    [find.matches, mode],
+  );
+  const plainSearchMatches = useMemo(
+    () => (mode === 'plain' ? (find.matches as readonly TextMatch[]) : []),
+    [find.matches, mode],
+  );
+  const plainDraft = mode === 'plain' ? (draft ?? '') : '';
+  const plainSpellRanges = useMemo(
+    () => (mode === 'plain' ? spellRangesForWords(plainDraft, spell.misspelled) : []),
+    [mode, plainDraft, spell.misspelled],
+  );
+
   const visibleError =
     editorError ?? workspace.lastError ?? workspace.recoveryWarnings[0] ?? workspace.loadingError;
+  const visibleNotice = fileDialogs.notice ?? taskNotice ?? workspace.notice;
+  const effectiveSpellLanguage = spell.language ?? spellPrefs.language;
 
   useEffect(() => {
     flushAllRef.current = workspace.flushAll;
   }, [workspace.flushAll]);
+
+  useEffect(() => {
+    if (!printJob) return;
+    let cancelled = false;
+    const frame = window.requestAnimationFrame(() => {
+      void (async () => {
+        try {
+          if (printJob.kind === 'print') {
+            await printService.printDocument();
+          } else {
+            await printService.exportPdf(printJob.path);
+            if (!cancelled) {
+              setTaskNotice(`PDF exported: “${displayFileName(printJob.path)}”.`);
+            }
+          }
+        } catch (error) {
+          if (!cancelled) setEditorError(messageFromError(error, 'The print operation failed.'));
+        } finally {
+          if (!cancelled) setPrintJob(null);
+        }
+      })();
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [printJob, printService]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -115,6 +226,7 @@ export function ApplicationShell() {
   }
 
   function handleModeChange(target: EditingMode) {
+    setSpellMenu(null);
     const result = workspace.switchMode(target);
     setEditorError(result.ok ? null : (result.error ?? 'Could not switch editing mode.'));
   }
@@ -122,6 +234,7 @@ export function ApplicationShell() {
   function resetTransientUi() {
     setLinkOpen(false);
     setEditorError(null);
+    setSpellMenu(null);
   }
 
   useEffect(() => {
@@ -141,9 +254,164 @@ export function ApplicationShell() {
     void workspace.reorderTabs(ids);
   }
 
+  function handleFindNext() {
+    if (find.open && find.query) find.next();
+    else find.openFind();
+  }
+
+  function handleFindPrevious() {
+    if (find.open && find.query) find.previous();
+    else find.openFind();
+  }
+
+  async function handleSpellContextMenu(details: {
+    x: number;
+    y: number;
+    word: string;
+    from: number;
+    to: number;
+  }) {
+    if (!spell.available) return;
+    if (!spell.misspelled.has(details.word.toLocaleLowerCase())) return;
+    const suggestions = await spell.suggest(details.word);
+    setSpellMenu({ ...details, suggestions });
+  }
+
+  function applySpellSuggestion(suggestion: string) {
+    const menu = spellMenu;
+    if (!menu || !session) return;
+    if (session.mode === 'rich' && editorView) {
+      const marks = editorView.state.doc.resolve(menu.from).marks();
+      editorView.dispatch(
+        editorView.state.tr
+          .replaceWith(menu.from, menu.to, editorView.state.schema.text(suggestion, marks))
+          .scrollIntoView(),
+      );
+      editorView.focus();
+    } else {
+      plainEditorRef.current?.replaceRange(menu.from, menu.to, suggestion);
+      plainEditorRef.current?.focus();
+    }
+    setSpellMenu(null);
+  }
+
+  async function handleBackup() {
+    if (busyMessage) return;
+    resetTransientUi();
+    setTaskNotice(null);
+    if (!(await workspace.flushAll())) {
+      setEditorError('The current notes could not be saved, so the backup was not created.');
+      return;
+    }
+    try {
+      const date = new Date().toISOString().slice(0, 10);
+      const path = await backupService.pickSave(`LiNote backup ${date}`);
+      if (!path) return;
+      setBusyMessage('Creating backup…');
+      const summary = await backupService.create(path);
+      setTaskNotice(
+        `Backup created: “${displayFileName(path)}” (${Math.max(
+          1,
+          Math.round(summary.manifest.databaseBytes / 1024),
+        )} KiB database).`,
+      );
+      setEditorError(null);
+    } catch (error) {
+      setEditorError(messageFromError(error, 'The backup could not be created.'));
+    } finally {
+      setBusyMessage(null);
+    }
+  }
+
+  async function handleRestorePick() {
+    if (busyMessage) return;
+    resetTransientUi();
+    setTaskNotice(null);
+    try {
+      const path = await backupService.pickRestore();
+      if (!path) return;
+      setBusyMessage('Validating backup…');
+      const summary = await backupService.validate(path);
+      setRestoreCandidate({ summary, path });
+      setEditorError(null);
+    } catch (error) {
+      setEditorError(messageFromError(error, 'The backup could not be validated.'));
+    } finally {
+      setBusyMessage(null);
+    }
+  }
+
+  async function confirmRestore() {
+    const candidate = restoreCandidate;
+    if (!candidate) return;
+    setRestoreCandidate(null);
+    resetTransientUi();
+    if (!(await workspace.flushAll())) {
+      setEditorError('The current notes could not be saved, so the restore was not started.');
+      return;
+    }
+    workspace.suspendPersistence();
+    setBusyMessage('Restoring workspace…');
+    try {
+      await backupService.restore(candidate.path);
+      window.location.reload();
+    } catch (error) {
+      if (!/rollback/i.test(messageFromError(error, ''))) {
+        workspace.resumePersistence();
+      }
+      setEditorError(messageFromError(error, 'The workspace could not be restored.'));
+    } finally {
+      setBusyMessage(null);
+    }
+  }
+
+  async function handlePrint() {
+    if (!session || printJob) return;
+    resetTransientUi();
+    if (!(await workspace.flushAll())) {
+      setEditorError('The current note could not be saved, so printing was not started.');
+      return;
+    }
+    setPrintJob({ kind: 'print' });
+  }
+
+  async function handleExportPdf() {
+    if (!session || printJob) return;
+    resetTransientUi();
+    if (!(await workspace.flushAll())) {
+      setEditorError('The current note could not be saved, so PDF export was not started.');
+      return;
+    }
+    try {
+      const path = await printService.pickPdf(
+        suggestedPdfFileName(activeTab?.title ?? 'LiNote document'),
+      );
+      if (!path) return;
+      if (!(await workspace.flushAll())) {
+        setEditorError('The current note could not be saved, so PDF export was not started.');
+        return;
+      }
+      setPrintJob({ kind: 'pdf', path });
+    } catch (error) {
+      setEditorError(messageFromError(error, 'The PDF export could not be started.'));
+    }
+  }
+
   function handleShortcut(event: KeyboardEvent<HTMLDivElement>) {
-    if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
+    if (event.key === 'Escape' && find.open) {
+      event.preventDefault();
+      find.close();
+      return;
+    }
+    if (event.key === 'F3' && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      resetTransientUi();
+      if (event.shiftKey) handleFindPrevious();
+      else handleFindNext();
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey)) return;
 
     if (event.ctrlKey && event.shiftKey && event.key === 'PageUp') {
       event.preventDefault();
@@ -183,6 +451,23 @@ export function ApplicationShell() {
       event.preventDefault();
       resetTransientUi();
       void workspace.openFile();
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'f') {
+      event.preventDefault();
+      resetTransientUi();
+      if (workspace.activeTabId) find.openFind();
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'h') {
+      event.preventDefault();
+      resetTransientUi();
+      if (workspace.activeTabId) find.openReplace();
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'p') {
+      event.preventDefault();
+      void handlePrint();
       return;
     }
     if (key === 'k' && richMode && !linkOpen) {
@@ -228,6 +513,38 @@ export function ApplicationShell() {
       void workspace.importFile();
     },
     hasActiveNote: workspace.activeTabId !== null,
+    onFind: () => {
+      resetTransientUi();
+      find.openFind();
+    },
+    onReplace: () => {
+      resetTransientUi();
+      find.openReplace();
+    },
+    onFindNext: () => {
+      resetTransientUi();
+      handleFindNext();
+    },
+    onFindPrevious: () => {
+      resetTransientUi();
+      handleFindPrevious();
+    },
+    spellEnabled: spellPrefs.enabled,
+    spellAvailable: spell.available,
+    onOpenSpellSettings: () => setSpellSettingsOpen(true),
+    onToggleSpell: () => spellPrefs.setEnabled(!spellPrefs.enabled),
+    onPrint: () => {
+      void handlePrint();
+    },
+    onExportPdf: () => {
+      void handleExportPdf();
+    },
+    onBackup: () => {
+      void handleBackup();
+    },
+    onRestore: () => {
+      void handleRestorePick();
+    },
     onOpenAppearance: () => setAppearanceOpen(true),
     onUndo: () => execute(undo),
     onRedo: () => execute(redo),
@@ -238,6 +555,31 @@ export function ApplicationShell() {
     onZoomReset: workspace.resetZoom,
     zoom: session?.zoom ?? 100,
   });
+
+  const findBar = (
+    <FindBar
+      open={find.open}
+      replaceMode={find.replaceMode}
+      query={find.query}
+      replacement={find.replacement}
+      focusNonce={find.focusNonce}
+      caseSensitive={find.caseSensitive}
+      wholeWord={find.wholeWord}
+      currentIndex={find.currentIndex}
+      total={find.matches.length}
+      message={find.message}
+      onQueryChange={find.setQuery}
+      onReplacementChange={find.setReplacement}
+      onToggleCaseSensitive={find.toggleCaseSensitive}
+      onToggleWholeWord={find.toggleWholeWord}
+      onNext={find.next}
+      onPrevious={find.previous}
+      onToggleReplaceMode={find.toggleReplaceMode}
+      onReplaceCurrent={find.replaceCurrent}
+      onReplaceAll={find.replaceAll}
+      onClose={find.close}
+    />
+  );
 
   return (
     <div className="app-shell" data-testid="app-shell" onKeyDownCapture={handleShortcut}>
@@ -304,13 +646,25 @@ export function ApplicationShell() {
         error={visibleError}
         onDismissError={() => {
           setEditorError(null);
+          setTaskNotice(null);
           workspace.dismissWarnings();
           fileDialogs.clearNotice();
         }}
-        notice={fileDialogs.notice ?? workspace.notice}
+        notice={visibleNotice}
         onDismissNotice={() => {
+          setTaskNotice(null);
           workspace.dismissWarnings();
           fileDialogs.clearNotice();
+        }}
+        findBar={findBar}
+        richSearchMatches={richSearchMatches}
+        plainSearchMatches={plainSearchMatches}
+        activeMatchIndex={find.currentIndex}
+        spellWords={spell.misspelled}
+        plainSpellRanges={plainSpellRanges}
+        plainEditorRef={plainEditorRef}
+        onSpellContextMenu={(details) => {
+          void handleSpellContextMenu(details);
         }}
       />
       <StatusBar
@@ -322,6 +676,57 @@ export function ApplicationShell() {
         saveError={session?.saveError}
       />
       {fileDialogs.element}
+      {spellMenu && (
+        <SpellContextMenu
+          x={spellMenu.x}
+          y={spellMenu.y}
+          word={spellMenu.word}
+          suggestions={spellMenu.suggestions}
+          onReplace={applySpellSuggestion}
+          onIgnore={() => {
+            spell.ignoreWord(spellMenu.word);
+            setSpellMenu(null);
+          }}
+          onAddToDictionary={() => {
+            spellPrefs.addWord(spellMenu.word);
+            setSpellMenu(null);
+          }}
+          onClose={() => setSpellMenu(null)}
+        />
+      )}
+      {spellSettingsOpen && (
+        <SpellcheckDialog
+          enabled={spellPrefs.enabled}
+          language={effectiveSpellLanguage}
+          languages={spell.languages}
+          available={spell.available}
+          guidance={spell.guidance}
+          onToggle={spellPrefs.setEnabled}
+          onLanguageChange={(language) => spellPrefs.setLanguage(language)}
+          onClose={() => setSpellSettingsOpen(false)}
+        />
+      )}
+      {restoreCandidate && (
+        <BackupRestoreDialog
+          summary={restoreCandidate.summary}
+          onConfirm={() => {
+            void confirmRestore();
+          }}
+          onCancel={() => setRestoreCandidate(null)}
+        />
+      )}
+      {busyMessage && (
+        <div
+          className="dialog-backdrop"
+          role="alertdialog"
+          aria-label="LiNote operation in progress"
+        >
+          <div className="file-dialog busy-dialog" role="status">
+            {busyMessage}
+          </div>
+        </div>
+      )}
+      {printJob && <PrintDocument html={session ? printHtmlForSession(session) : ''} />}
       <UndoToast
         pendingCloses={workspace.pendingCloses}
         onUndo={(pendingId) => {

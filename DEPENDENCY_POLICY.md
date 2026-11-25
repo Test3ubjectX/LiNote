@@ -31,8 +31,15 @@ Current runtime dependencies and rationale:
 - `markdown-it` (frontend) — CommonMark 0.30 parser for Markdown import. A maintained parser avoids a hand-written, escape-sensitive CommonMark implementation; HTML is disabled, linkify/typographer are off, and it is lazy-loaded only when a Markdown file is opened or saved. MIT licensed, no telemetry or network behaviour. See D-039.
 - `@types/markdown-it` (development) — type declarations for the parser.
 - `tauri-plugin-dialog` (Rust) — official Tauri native file dialogs, invoked only from Rust commands. The frontend capability set remains `core:default`; no dialog or filesystem plugin command is exposed to the webview. It pulls `rfd` and the dialog/fs plugin crates but adds no network behaviour. See D-039/D-040.
+- `spellbook` (Rust) — pure-Rust Hunspell dictionary parser used for offline spell checking. System dictionaries are not bundled. MPL-2.0; unmodified use. No network or telemetry. See D-042.
+- `zip` (Rust) — reads/writes the explicit `.linote-backup` ZIP container. Only `manifest.json` and `linote.db` are accepted; extraction is staged and path-validated. See D-044.
+- `sha2` (Rust) — SHA-256 integrity for backup manifests. Already present transitively; direct use is limited to backup checksums.
+- `tempfile` (Rust) — private staging directories for backup validation and restore. Temp directories are created under app data with restrictive permissions.
+- `gtk`, `webkit2gtk`, `glib` (Rust, Linux) — direct access to the WebView print operation for document-only PDF export. These libraries are already required transitively by Tauri/WebKitGTK; the direct dependency only exposes the print API. PDF export depends on GTK's print-to-file backend. See D-043.
 
 Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright, `@types/markdown-it`) are not shipped in the application bundle.
+
+System packages used at runtime, not bundled: Shell Hunspell dictionaries for spell checking (`hunspell-en` on Fedora, `hunspell-en-us` on Debian/Ubuntu), GTK 3/WebKitGTK 4.1 for the desktop shell and printing, and the platform print-to-file backend for PDF export. Missing dictionaries disable spell checking with guidance; missing print-to-file support makes PDF export fail without changing the document.
 
 ## Updates
 

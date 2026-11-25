@@ -6,11 +6,11 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Assets:** note contents, session state, local database, saved files, settings, release artifacts, update metadata, and user privacy.
 
-**Trust boundaries:** imported TXT/Markdown files; web-rendered editor content; frontend-to-Rust Tauri calls; SQLite; filesystem paths and symlinks; native file dialogs; package/install scripts; GitHub release metadata and downloads; build dependencies and CI secrets.
+**Trust boundaries:** imported TXT/Markdown files; web-rendered editor content; frontend-to-Rust Tauri calls; SQLite; filesystem paths and symlinks; native file dialogs; local backup archives and staging; system Hunspell dictionaries; print/PDF output; package/install scripts; GitHub release metadata and downloads; build dependencies and CI secrets.
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Implemented controls (Phases 0–4)
+## Implemented controls (Phases 0–5)
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
@@ -28,6 +28,10 @@ The project implements a narrow subset of these controls and must not be treated
 - The external conflict check combines size, modification time, and an FNV-1a content hash. A changed or deleted file can never be overwritten silently: the UI requires Reload/Overwrite/Cancel or Save As. Successful metadata recording happens only after a successful write.
 - Markdown import uses `markdown-it` with `html: false`, no linkify, a 50-level nesting bound, and a 100,000-block limit. Dangerous `javascript:`, `data:`, `vbscript:`, and `file:` destinations reject the import; other relative/unsupported links are rejected by the schema link validator.
 - File dialogs, file reads, and file writes run off the UI thread. The frontend receives only validated text and metadata, never a file descriptor.
+- Spell checking is offline. The Rust service reads Hunspell `.aff`/`.dic` files only from fixed system directories, validates language identifiers, and accepts bounded batches (10,000 words, 200 bytes each). Only candidate words cross IPC; document text is never sent over the network or logged. Search/spell highlights are decorations and never modify content or history.
+- Printing renders a print-only DOM through the existing escaping renderer; no raw imported HTML is injected. PDF targets come from a native dialog, are absolute `.pdf` paths without `..`, reject symlinks/read-only targets, and are written to a temporary file before rename. Export does not alter the document or its TXT/Markdown association.
+- Backups are ZIP archives with exactly `manifest.json` and `linote.db`. Backup/PDF paths are only accepted after selection in the corresponding native dialog this session. Restore never extracts to entry-derived paths; it stages into a private temp directory, rejects directories, symlinks, duplicates, unknown entries, oversized entries/archives, invalid manifests, bad checksums, unsupported format versions, and newer database schemas. SQLite integrity is checked before and after replacement. A `0600` pre-restore safety copy and a `restore.pending` marker support rollback and interrupted-restore recovery. Backups are not encrypted (out of scope).
+- Print/backup commands run off the UI thread. Backup creation holds the store lock only for the consistent SQLite snapshot and archive generation; expandable archive entries are bounded and streamed.
 - Foreign keys prevent orphan workspace/retention records; migration failures roll back atomically and newer schemas are rejected. A malformed note document is removed from the visible workspace with a warning while its database row is retained rather than silently deleted.
 - The database and WAL/SHM files are restricted to `0600` inside a `0700` app-data directory. The frontend receives no database path for SQL/file operations and cannot issue SQL.
 - Close-retention records contain a note reference rather than a duplicate document. Expired records and unopened notes are cleaned transactionally at startup and during normal operation.
@@ -61,7 +65,8 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 - Model tests cover unsafe link rejection, invalid schema attributes, serialization versions, and the 5,000-word reconciliation path.
 - Rust tests cover migrations (including failed rollback from Phase 3), revision conflict rejection, FK/cascade behavior, retention expiry, workspace repair, settings validation, external association persistence, and reopen persistence. `file_io` tests cover UTF-8/BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflict/deletion handling, and temporary-file cleanup.
 - Controller tests cover autosave failure visibility, flush-before-close, plain-draft reconciliation, restart restoration, malformed workspace recovery, Open/Import/Save/Save As, already-open files, cancelled dialogs, missing/conflicted files, reload confirmation, failed writes, typing during a save, and repeated saves.
-- Fuzz malformed internal documents, Markdown, and large text inputs; test resource limits and recovery. Fuzzing remains Phase 6 work.
+- Spell tests cover unavailable dictionaries, language validation, suggestions, ignore/personal words, link/URL filtering, and decoration-only integration. Backup tests cover traversal/symlink/duplicate entries, corrupt archives, checksums, unsupported versions, integrity failure, failed-restore rollback, safety-copy recovery, and reopen persistence.
+- Fuzz malformed internal documents, Markdown, backups, and large text inputs; test resource limits and recovery. Fuzzing remains Phase 6 work.
 - Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
 - Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.
 - Test upgrade/downgrade and interrupted migration against copied fixtures; preserve evidence and recovery procedure.

@@ -1,8 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setBackupServiceForTests } from '../lib/backup';
+import type { BackupService, BackupSummary } from '../lib/backup';
 import { setFileServiceForTests } from '../lib/files';
 import type { FileService } from '../lib/files/types';
+import { setPrintServiceForTests } from '../lib/printing';
+import type { PrintService } from '../lib/printing';
+import { setSpellServiceForTests } from '../lib/spell';
+import type { SpellService } from '../lib/spell';
 import { App } from './App';
 
 function follows(first: HTMLElement, second: HTMLElement): boolean {
@@ -47,7 +53,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   setFileServiceForTests(null);
+  setSpellServiceForTests(null);
+  setBackupServiceForTests(null);
+  setPrintServiceForTests(null);
 });
+
+function createSpellService(): SpellService {
+  return {
+    languages: async () => ({
+      available: true,
+      languages: ['en_US'],
+      selected: 'en_US',
+      guidance: null,
+    }),
+    setLanguage: async (language) => ({ available: true, language, guidance: null }),
+    check: async (words) => words.filter((word) => word === 'wrld'),
+    suggest: async (word) => (word === 'wrld' ? ['world'] : []),
+  };
+}
 
 function createFileService(overrides: Partial<FileService> = {}): FileService {
   return {
@@ -248,6 +271,139 @@ describe('LiNote application shell', () => {
 
     fireEvent.keyDown(shell, { key: 's', ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(service.pickSaveFile).toHaveBeenCalledTimes(2));
+  });
+
+  it('finds and replaces in plain-text mode with match counts', async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    await createTab(user);
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+
+    const textarea = screen.getByRole('textbox', { name: 'Plain-text editor' });
+    await user.type(textarea, 'alpha beta alpha gamma alpha');
+    fireEvent.keyDown(screen.getByTestId('app-shell'), { key: 'f', ctrlKey: true });
+
+    const find = await screen.findByLabelText('Find text');
+    await user.type(find, 'alpha');
+    await waitFor(() => expect(screen.getByTestId('find-count')).toHaveTextContent('1 of 3'));
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByTestId('find-count')).toHaveTextContent('2 of 3'));
+
+    await user.click(screen.getByRole('button', { name: 'Show replace' }));
+    const replacement = screen.getByLabelText('Replace with');
+    await user.type(replacement, 'omega');
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(textarea).toHaveValue('alpha beta omega gamma alpha'));
+
+    await user.click(screen.getByRole('button', { name: 'Replace all' }));
+    await waitFor(() => expect(textarea).toHaveValue('omega beta omega gamma omega'));
+    expect(screen.getByRole('status')).toHaveTextContent(/Replaced \d+ occurrences/);
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('find-bar')).not.toBeInTheDocument();
+  });
+
+  it('spell-checks locally and replaces a word through the context menu', async () => {
+    const user = userEvent.setup();
+    setSpellServiceForTests(createSpellService());
+    await renderReady();
+    await createTab(user);
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    const textarea = screen.getByRole('textbox', {
+      name: 'Plain-text editor',
+    }) as HTMLTextAreaElement;
+    await user.type(textarea, 'hello wrld');
+
+    await waitFor(() => expect(document.querySelector('.spell-highlight')).not.toBeNull(), {
+      timeout: 2_000,
+    });
+
+    textarea.setSelectionRange(6, 10);
+    fireEvent.contextMenu(textarea, { clientX: 20, clientY: 20 });
+    const menu = await screen.findByRole('menu', { name: /Spelling suggestions/ });
+    expect(menu).toHaveTextContent('world');
+    await user.click(within(menu).getByRole('menuitem', { name: 'world' }));
+    await waitFor(() => expect(textarea).toHaveValue('hello world'));
+  });
+
+  it('creates and validates backups, and confirms before restoring', async () => {
+    const user = userEvent.setup();
+    const summary: BackupSummary = {
+      validated: true,
+      manifest: {
+        format: 'linote-backup',
+        formatVersion: 1,
+        createdAtMs: Date.UTC(2026, 10, 25),
+        appVersion: '0.1.0',
+        schemaVersion: 3,
+        databaseSha256: 'b'.repeat(64),
+        databaseBytes: 10_000,
+      },
+    };
+    const backupService: BackupService = {
+      pickSave: vi.fn(async () => '/tmp/backup.linote-backup'),
+      pickRestore: vi.fn(async () => '/tmp/backup.linote-backup'),
+      create: vi.fn(async () => summary),
+      validate: vi.fn(async () => summary),
+      restore: vi.fn(async () => summary),
+    };
+    setBackupServiceForTests(backupService);
+    await renderReady();
+    await createTab(user);
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Backup…/ }));
+    await waitFor(() =>
+      expect(backupService.create).toHaveBeenCalledWith('/tmp/backup.linote-backup'),
+    );
+    expect(await screen.findByText(/Backup created/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Restore from backup…/ }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Restore LiNote backup' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(backupService.restore).not.toHaveBeenCalled();
+  });
+
+  it('prints and exports PDF from a clean document-only surface', async () => {
+    const user = userEvent.setup();
+    let printed = '';
+    let exported = '';
+    const printService: PrintService = {
+      printDocument: vi.fn(async () => {
+        printed = document.querySelector('.print-document')?.textContent ?? '';
+      }),
+      pickPdf: vi.fn(async () => '/tmp/document.pdf'),
+      exportPdf: vi.fn(async () => {
+        exported = document.querySelector('.print-document')?.textContent ?? '';
+      }),
+    };
+    setPrintServiceForTests(printService);
+    await renderReady();
+    await createTab(user);
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    const textarea = screen.getByRole('textbox', { name: 'Plain-text editor' });
+    await user.type(textarea, 'Printable <content>');
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Print…/ }));
+    await waitFor(() => expect(printService.printDocument).toHaveBeenCalled());
+    expect(printed).toContain('Printable <content>');
+    expect(printed).not.toContain('app-shell');
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Export to PDF…/ }));
+    await waitFor(() => expect(printService.exportPdf).toHaveBeenCalledWith('/tmp/document.pdf'));
+    expect(exported).toContain('Printable <content>');
+    expect(await screen.findByText(/PDF exported/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem('linote.preview.workspace.v2') ?? '{}').tabs?.[0]?.note
+        ?.externalPath ?? null,
+    ).toBeNull();
   });
 
   it('supports a custom accent colour', async () => {

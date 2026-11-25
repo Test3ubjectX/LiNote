@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { FileText } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import type { EditorState } from 'prosemirror-state';
+import type { TextMatch } from '../../editor/search';
+import type { SearchHighlight } from '../../editor/searchPlugin';
 import { PlainTextEditor } from '../../editor/view/PlainTextEditor';
+import type { PlainTextEditorHandle } from '../../editor/view/PlainTextEditor';
 import { RichTextEditor } from '../../editor/view/RichTextEditor';
 import type { EditorSession, WorkspaceTab } from '../workspace/useWorkspace';
 
@@ -20,6 +24,20 @@ interface EditorWorkspaceProps {
   readonly onDismissError: () => void;
   readonly notice: string | null;
   readonly onDismissNotice: () => void;
+  readonly findBar: ReactNode;
+  readonly richSearchMatches: readonly SearchHighlight[];
+  readonly plainSearchMatches: readonly TextMatch[];
+  readonly activeMatchIndex: number;
+  readonly spellWords: ReadonlySet<string>;
+  readonly plainSpellRanges: readonly TextMatch[];
+  readonly plainEditorRef: RefObject<PlainTextEditorHandle | null>;
+  readonly onSpellContextMenu: (details: {
+    x: number;
+    y: number;
+    word: string;
+    from: number;
+    to: number;
+  }) => void;
 }
 
 export function EditorWorkspace({
@@ -36,6 +54,14 @@ export function EditorWorkspace({
   onDismissError,
   notice,
   onDismissNotice,
+  findBar,
+  richSearchMatches,
+  plainSearchMatches,
+  activeMatchIndex,
+  spellWords,
+  plainSpellRanges,
+  plainEditorRef,
+  onSpellContextMenu,
 }: EditorWorkspaceProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -56,6 +82,7 @@ export function EditorWorkspace({
       tabIndex={-1}
       data-testid="editor-workspace"
     >
+      {findBar}
       <div
         className="editor-scroll"
         ref={scrollRef}
@@ -92,19 +119,28 @@ export function EditorWorkspace({
               <RichTextEditor
                 state={session.state}
                 label="Document editor"
+                searchMatches={richSearchMatches}
+                activeMatchIndex={activeMatchIndex}
+                spellWords={spellWords}
                 onStateChange={onStateChange}
                 onViewReady={onViewReady}
+                onSpellContextMenu={onSpellContextMenu}
               />
             </div>
             {session.mode === 'plain' && (
               <PlainTextEditor
                 key={tab.id}
+                ref={plainEditorRef}
                 value={session.draft}
                 initialAnchor={session.plainAnchor}
                 initialHead={session.plainCaret}
                 label="Plain-text editor"
+                searchMatches={plainSearchMatches}
+                activeMatchIndex={activeMatchIndex}
+                spellRanges={plainSpellRanges}
                 onChange={onDraftChange}
                 onSelectionChange={onPlainSelectionChange}
+                onSpellContextMenu={onSpellContextMenu}
               />
             )}
           </div>

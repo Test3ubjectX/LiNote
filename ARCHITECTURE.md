@@ -2,7 +2,7 @@
 
 ## Status and intent
 
-Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 made the workspace persistent in SQLite. Phase 4 adds explicit external file operations for standard `.txt` and `.md` files only. The canonical rich document remains in SQLite; there is no proprietary external document format.
+Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 made the workspace persistent in SQLite. Phase 4 added explicit external file operations for standard `.txt` and `.md` files only. Phase 5 adds find/replace, offline spell checking, document printing/PDF export, and local backup/restore. The canonical rich document remains in SQLite; there is no proprietary external document format.
 
 ## System shape
 
@@ -34,6 +34,12 @@ External files (src/lib/files + src-tauri/src/file_io.rs)
   ├─ path/extension/UTF-8/size/symlink validation
   ├─ fingerprint conflict detection
   └─ atomic writes (temporary file + rename)
+
+Productivity (Phase 5)
+  ├─ Find/replace: pure search + undoable ProseMirror replacement + FindBar
+  ├─ Spell: local Hunspell parsing (spellbook) + search/spell decoration plugins
+  ├─ Print/PDF: print-only portal + WebKit print operation
+  └─ Backup/restore: SQLite online backup + validated ZIP + staged rollback
 ```
 
 ## Persistence architecture
@@ -133,6 +139,11 @@ The Tauri layer maps these to camelCase commands. The frontend's `WorkspaceRepos
 | Dirty/save status | Controller session (`saved`, `saving`, `unsaved`, `error`) |
 | External file association | `notes` columns in SQLite; mirrored in each editor session |
 | External save queue | Controller per-note mutation chain; never part of the autosave timer |
+| Find/replace state | Application shell + `useFindReplace`; highlights are editor decorations, never document content |
+| Spell preferences | SQLite `settings` (`spell.enabled`, `spell.language`, `spell.personal`); ignored words are session-only |
+| Spell candidates/cache | `useSpellcheck`; words only, debounced, never persisted as text |
+| Print/PDF snapshot | Rendered print-only DOM portalled to `body`; never written back to the document |
+| Backup/restore | Rust commands + SQLite backup API; restore safety copy in app data |
 | Pending autosaves | Controller debounce timers + per-note promise chain |
 | Close retention / Undo stack | SQLite `pending_closes` + controller toast state |
 | Appearance | `appearanceService`; SQLite `settings.appearance` with local mirror |
@@ -188,6 +199,32 @@ The single flush path reconciles a pending plain draft before writing:
 5. only a successful commit clears dirty/sets Saved.
 
 Autosave reconciliation uses `addToHistory: false` (so background saves do not fill undo history); an explicit mode switch reconciles as a normal undoable step. A draft cannot be lost simply because the 500 ms debounce had not elapsed before a tab switch/close: those paths flush first and abort the operation if the save fails.
+
+## Productivity features (Phase 5)
+
+### Find and replace
+
+`src/editor/search.ts` performs literal, Unicode-aware matching over strings and maps block-local matches to ProseMirror positions. Search is case-insensitive by default; whole-word checks use Unicode letter/number/underscore boundaries. Regular-expression punctuation is literal. Rich mode searches within each text block; plain mode can match across line breaks.
+
+Rich replacement uses one `prosemirror-history` transaction for Replace All and one transaction per single replacement. Inserted text inherits the marks at the start of the replaced text, so untouched runs keep formatting. Plain replacement delegates to the textarea's native editing command (`execCommand('insertText')`, with a `setRangeText` fallback), preserving native undo/redo; Replace All selects all first, making it one native undo step in WebKit. Search highlights are ProseMirror decorations or a transparent plain-mode mirror; neither is document content. Rich Replace only accepts single-line replacement text.
+
+### Spell checking
+
+`spellbook` parses system Hunspell `.aff`/`.dic` pairs from `/usr/share/hunspell`, `/usr/share/myspell/dicts`, `/usr/share/myspell`, and local equivalents. The Rust `SpellService` loads one dictionary at a time under a mutex. The frontend sends only unique candidate words (bounded to 10,000 per call and 200 bytes each), debounced 450 ms and cached per language. URLs, emails, digits, all-uppercase acronyms, and linked text are excluded. Suggestions are fetched only when a context menu opens. Ignore is session-only; personal words are stored in SQLite settings.
+
+Rich misspellings are a decoration plugin; plain misspellings are underlined in the transparent mirror. Decorations produce transactions with `docChanged = false`, so content and undo history are unchanged. Dictionaries are not bundled; when none are present the UI reports installation guidance and the application remains usable.
+
+### Printing and PDF export
+
+A print-only document is generated from the canonical document using the existing escaping renderer (or the plain draft as a `<pre>`), portalled directly to `body`. `@media print` hides `#root`, forces a light palette and A4 margins, and excludes all editor decorations and chrome. `window.print()` goes through Tauri's WebView print dialog; it is the only print-preview surface.
+
+PDF export uses the same DOM through WebKitGTK's `PrintOperation` with an `output-uri` and `output-file-format=pdf`, A4 page setup, and a temporary file in the target directory. The PDF is renamed into place only after a non-empty file is produced. This path does not touch the note's TXT/Markdown association or saved revision. Page numbers are not added by the WebKit print path.
+
+### Backup and restore
+
+Backups use a ZIP container with `manifest.json` and `linote.db`. The database is copied with SQLite's online backup API while the store lock is held; the archive manifest carries the format identifier, format version, timestamp, app version, schema version, SHA-256, and byte size. Creation validates the generated archive before renaming it into place with `0600` permissions.
+
+Restore accepts only `formatVersion: 1`, a schema no newer than the build, exactly the expected entries, no symlinks, bounded uncompressed sizes, and a matching checksum. The database is extracted into a private staging directory, migrated if older, and integrity-checked. The live database is copied to `linote.db.pre-restore` and a `restore.pending` marker is written before the SQLite backup API replaces its contents. A failed copy is rolled back from the safety copy. Startup checks an interrupted marker and prefers the safety copy when the live database is missing or corrupt. Successful restore reloads the WebView so all repositories and sessions reinitialise. No merge path exists.
 
 ### External save workflow
 
@@ -248,16 +285,21 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - External file work is Rust-only. Commands accept only absolute paths of at most 4096 bytes without `..`, reject symbolic links, enforce the `.txt`/`.md` extension, and reject files over 10 MiB or invalid UTF-8/UTF-16. A session allowlist contains paths chosen in a native dialog plus associated paths loaded from SQLite at startup; every read/stat/write must match it. Writes preserve existing permissions and use a temporary file plus rename.
 - Conflict fingerprints combine size, modification time, and an FNV-1a content hash. They detect accidental external edits, not deliberate forgery.
 - The frontend receives text and metadata, never a file descriptor or unrestricted filesystem API. The Tauri capability allowlist remains `core:default`; the dialog plugin is used from Rust, not exposed as a frontend command.
+- Spell checking is entirely local. Only candidate words cross IPC (bounded and debounced); no document text is sent to a remote service, and dictionary loading is restricted to fixed system directories with validated language identifiers.
+- Backups are ZIPs with exactly `manifest.json` and `linote.db`; entry names are never used as paths. Restore rejects traversal, symlinks, duplicates, unknown entries, oversized entries, bad checksums, unsupported formats/versions, and newer schemas. Staging and the pre-restore safety copy use private app-data directories/files with `0600` permissions. No backup encryption is implemented (out of scope).
+- Print/PDF use the same escaping renderer as the editor preview and never inject imported HTML. PDF targets are absolute `.pdf` paths from a dialog, reject traversal/symlinks/read-only files, and are written through a temporary file.
 - Note content is never logged.
 
 ## Testing and performance
 
 - **Rust:** store tests cover fresh creation, migrations from Phase 0 and Phase 3, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, external associations, and persistence across reopen. `file_io` tests cover BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflicts, deletion, and temporary-file cleanup.
-- **Vitest:** schema/editor/reconciliation regressions, TXT/Markdown codecs and escaping, formatting-loss reporting, appearance migration, controller autosave/flush/restore/retention/recovery, external Open/Import/Save/Save As/conflict/reload/race flows, file dialogs, tab components, status, shortcuts, and shell.
-- **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, overflow/narrow layout, file menu actions, prototype regression. Native dialogs are not automatable here; the controller uses an injected file service in tests.
-- **Native checks:** v2→v3 migration with data preserved, settings import row, single-instance process count, restored existing workspace, and file modes 0700/0600.
+- **Vitest:** schema/editor/reconciliation regressions, TXT/Markdown codecs and escaping, formatting-loss reporting, search/matching and undoable rich replacement, spell hooks/decorations/preferences, print HTML rendering, backup/restore dialogs, appearance migration, controller autosave/flush/restore/retention/recovery, external Open/Import/Save/Save As/conflict/reload/race flows, file dialogs, tab components, status, shortcuts, and shell.
+- **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, find/replace in rich and plain mode (including native undo), overflow/narrow layout, file menu actions, prototype regression. Native dialogs, printing, PDF export, and dictionary selection are not automatable here; services are injected in tests.
+- **Native checks:** v2→v3 migration with data preserved, settings import row, single-instance process count, restored existing workspace, file modes 0700/0600, and installed Hunspell dictionary loading.
 
 Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3/4 startup, autosave, and external-save latency were not separately profiled; file work is asynchronous and off the UI thread. Markdown parsing is bounded by the 10 MiB file limit, a 100,000-block limit, and markdown-it's nesting limit. The added Markdown parser increases the frontend bundle; this is recorded rather than hidden.
+
+Phase 5 spell checks are debounced 450 ms and send only uncached unique words; searches are literal `indexOf`/regex scans of the active document (no second representation); rich replacements use one transaction; backup/PDF work runs on Rust threads and is awaited without blocking the WebView. The main bundle grew with the Phase 5 UI but remains below the previous 500 kB warning threshold; Markdown remains lazily loaded. No Phase 5 profiler measurements were taken, so no optimisation is claimed beyond these bounds.
 
 ## Project structure
 
@@ -270,10 +312,20 @@ src/lib/persistence/         Repository interface, Tauri client, preview client,
 src/lib/backend.ts           Typed Tauri command wrapper
 src/editor/                  Schema/model/reconciliation/commands/statistics/view
 src/editor/formats/          TXT and Markdown codecs, loss detection, file-name helpers
+src/editor/                  Search/replacement, spell/search decoration plugins
 src/dev/                     Phase 0 prototype at #/prototype
 src/lib/files/               File service contract, Tauri client, interaction types
-src-tauri/                   Tauri lifecycle, single instance, external file I/O, typed commands
-crates/linote-store/         SQLite migrations, notes/workspace/settings repositories
+src/lib/spell/               Spell service contract/client and DTOs
+src/lib/printing/            Print/PDF service contract/client
+src/lib/backup/              Backup service contract/client and manifest DTOs
+src/ui/find/                 Find/replace hook
+src/ui/spell/                Spell preferences and debounced checker
+src-tauri/src/file_io.rs     External document file boundary
+src-tauri/src/spell.rs       Local Hunspell dictionary service
+src-tauri/src/printing.rs    WebView printing and PDF export
+src-tauri/src/backup.rs      Backup archive, validation, staged restore
+src-tauri/                   Tauri lifecycle, single instance, typed commands
+crates/linote-store/         SQLite migrations, notes/workspace/settings repositories, backup API
 tests/e2e/                   Playwright browser flows
 docs/screenshots/            Verified screenshots
 ```

@@ -21,6 +21,7 @@ LiNote processes private note content locally. Logs must never become a second, 
 
 - The Phase 1 backend returns typed errors to the frontend and does not initialise a logging framework.
 - Do not print SQL statements, bound parameters, note payloads, or file paths. Store errors may describe the failure class; they must not include row values.
+- The Phase 5 spell, print/PDF, and backup services never log document text, candidate words, dictionary contents, archive entries, PDF contents, backup paths, or file names. Errors are returned as stable codes/messages to the UI.
 - If structured logging is introduced (for example the `log` crate), use levels (`error`, `warn`, `info`, `debug`) with `debug` limited to development builds, and apply the redaction rules above.
 - Development diagnostics may go to stderr. Release builds must not emit noisy per-operation output.
 

@@ -11,6 +11,7 @@ These instructions apply to all work in the LiNote repository. Read [README.md](
 - Support exactly two external document formats: TXT and Markdown. Do not introduce or depend on a proprietary document extension, HTML document saving, or a custom binary format. The rich canonical document lives only in SQLite; TXT/Markdown are import/export representations with documented loss.
 - Open, Import, Save, and Save As are distinct workflows. External saves are explicit and never triggered by SQLite autosave. Never overwrite a file changed outside LiNote without Reload/Overwrite/Cancel; never mark a failed write as saved.
 - Keep the toolbar compact. Provide light, dark, and system themes, accent color, editor font and size settings, and a useful status bar.
+- Productivity features stay local and document-first: find/replace (Ctrl+F/H), offline spell checking with system dictionaries, document-only printing/PDF export, and manual local backup/restore. Print/PDF never change a TXT/Markdown association; spelling never edits content automatically.
 - First release targets Fedora and Debian using AppImage, RPM, and DEB packages. Release through GitHub Releases. Installation scripts must be verified, transparent, and never execute unverified remote content.
 - Update checks notify only. Never silently download or install updates.
 

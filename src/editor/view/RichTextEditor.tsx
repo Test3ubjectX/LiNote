@@ -1,12 +1,25 @@
 import { useEffect, useRef } from 'react';
 import type { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
+import { searchPluginKey } from '../searchPlugin';
+import type { SearchHighlight } from '../searchPlugin';
+import { spellPluginKey, spellWordAt } from '../spellPlugin';
 
 interface RichTextEditorProps {
   readonly state: EditorState;
   readonly label: string;
+  readonly searchMatches: readonly SearchHighlight[];
+  readonly activeMatchIndex: number;
+  readonly spellWords: ReadonlySet<string>;
   readonly onStateChange: (state: EditorState, documentChanged: boolean) => void;
   readonly onViewReady: (view: EditorView | null) => void;
+  readonly onSpellContextMenu: (details: {
+    x: number;
+    y: number;
+    word: string;
+    from: number;
+    to: number;
+  }) => void;
 }
 
 /**
@@ -14,16 +27,29 @@ interface RichTextEditorProps {
  * workspace session; this component only mounts the view, forwards transactions,
  * and synchronises an externally replaced state (tab switch or mode switch).
  */
-export function RichTextEditor({ state, label, onStateChange, onViewReady }: RichTextEditorProps) {
+export function RichTextEditor({
+  state,
+  label,
+  searchMatches,
+  activeMatchIndex,
+  spellWords,
+  onStateChange,
+  onViewReady,
+  onSpellContextMenu,
+}: RichTextEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onStateChangeRef = useRef(onStateChange);
   const onViewReadyRef = useRef(onViewReady);
+  const onSpellContextMenuRef = useRef(onSpellContextMenu);
+  const spellWordsRef = useRef(spellWords);
 
   useEffect(() => {
     onStateChangeRef.current = onStateChange;
     onViewReadyRef.current = onViewReady;
-  }, [onStateChange, onViewReady]);
+    onSpellContextMenuRef.current = onSpellContextMenu;
+    spellWordsRef.current = spellWords;
+  }, [onStateChange, onViewReady, onSpellContextMenu, spellWords]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -53,6 +79,21 @@ export function RichTextEditor({ state, label, onStateChange, onViewReady }: Ric
           }
           return false;
         },
+        contextmenu(_view, event) {
+          const position = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (!position) return false;
+          const info = spellWordAt(view.state, position.pos);
+          if (!info || !spellWordsRef.current.has(info.word.toLocaleLowerCase())) return false;
+          event.preventDefault();
+          onSpellContextMenuRef.current({
+            x: event.clientX,
+            y: event.clientY,
+            word: info.word,
+            from: info.from,
+            to: info.to,
+          });
+          return true;
+        },
       },
     });
 
@@ -72,6 +113,23 @@ export function RichTextEditor({ state, label, onStateChange, onViewReady }: Ric
     const view = viewRef.current;
     if (view && view.state !== state) view.updateState(state);
   }, [state]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(
+      view.state.tr.setMeta(searchPluginKey, {
+        matches: searchMatches,
+        activeIndex: activeMatchIndex,
+      }),
+    );
+  }, [searchMatches, activeMatchIndex]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(view.state.tr.setMeta(spellPluginKey, spellWords));
+  }, [spellWords]);
 
   return <div className="rich-text-surface" ref={hostRef} />;
 }

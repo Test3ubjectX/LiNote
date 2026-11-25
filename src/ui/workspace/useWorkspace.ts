@@ -45,6 +45,8 @@ export interface WorkspaceState {
   readonly resetZoom: () => void;
   readonly dismissWarnings: () => void;
   readonly flushAll: () => Promise<boolean>;
+  readonly suspendPersistence: () => void;
+  readonly resumePersistence: () => void;
 }
 
 export interface WorkspaceOptions {
@@ -100,5 +102,7 @@ export function useWorkspace(
     resetZoom: () => controller.resetZoom(),
     dismissWarnings: () => controller.dismissWarnings(),
     flushAll: () => controller.flushAll(),
+    suspendPersistence: () => controller.suspendPersistence(),
+    resumePersistence: () => controller.resumePersistence(),
   };
 }

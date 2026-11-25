@@ -21,6 +21,18 @@ function setup() {
     onSaveAs,
     onImport,
     hasActiveNote: true,
+    onFind: vi.fn(),
+    onReplace: vi.fn(),
+    onFindNext: vi.fn(),
+    onFindPrevious: vi.fn(),
+    spellEnabled: true,
+    spellAvailable: true,
+    onOpenSpellSettings: vi.fn(),
+    onToggleSpell: vi.fn(),
+    onPrint: vi.fn(),
+    onExportPdf: vi.fn(),
+    onBackup: vi.fn(),
+    onRestore: vi.fn(),
     onOpenAppearance,
     onUndo: vi.fn(),
     onRedo: vi.fn(),
@@ -54,7 +66,7 @@ function setup() {
 }
 
 describe('MenuBar', () => {
-  it('opens a menu and exposes the Phase 4 file actions', async () => {
+  it('opens a menu and exposes the file and productivity actions', async () => {
     const user = userEvent.setup();
     setup();
 
@@ -69,8 +81,11 @@ describe('MenuBar', () => {
     expect(item('Save')).toBeEnabled();
     expect(item('Save as…')).toBeEnabled();
     expect(item('Import…')).toBeEnabled();
+    expect(item('Print…')).toBeEnabled();
+    expect(item('Export to PDF…')).toBeEnabled();
+    expect(item('Backup…')).toBeEnabled();
+    expect(item('Restore from backup…')).toBeEnabled();
     expect(screen.queryByText('Recent documents')).not.toBeInTheDocument();
-    expect(item('Print…')).toBeDisabled();
     expect(item('Exit')).toBeDisabled();
   });
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Phase 5: productivity features
+
+### Added
+
+- Find/replace bar with literal Unicode search, case-sensitive and whole-word modes, all-match highlighting, match navigation, Replace, and Replace All in rich and plain modes.
+- Offline spell checking through installed Hunspell dictionaries, with suggestions, Ignore, personal dictionary, enable/disable, language selection, and decoration-only underlines.
+- Document-only printing through the native WebView print dialog and PDF export through WebKitGTK, with a light A4 print layout.
+- Manual `.linote-backup` ZIP backup and confirmed staged restore, including manifest/version/checksum validation, SQLite integrity checks, rollback safety copy, and interrupted-restore recovery.
+- Spell preferences persisted in `settings`; File/Edit/Tools menu actions and Ctrl+F, Ctrl+H, Ctrl+P, F3/Shift+F3 shortcuts.
+- Tests for search/replacement, spell checking, print HTML, backup/restore validation and rollback, and UI flows.
+
+### Changed
+
+- The main frontend bundle grew with the new productivity UI; Markdown remains lazy-loaded.
+- Backups are intentionally unencrypted and exclude external TXT/Markdown files (associations are included).
+
+### Fixed
+
+- Spell/search highlights and print rendering never modify the canonical document or undo history.
+
 ## Unreleased — Phase 4: standard file formats and interoperability
 
 ### Added

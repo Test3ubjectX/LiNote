@@ -27,6 +27,18 @@ interface MenuFactoryOptions {
   readonly onSaveAs: () => void;
   readonly onImport: () => void;
   readonly hasActiveNote: boolean;
+  readonly onFind: () => void;
+  readonly onReplace: () => void;
+  readonly onFindNext: () => void;
+  readonly onFindPrevious: () => void;
+  readonly spellEnabled: boolean;
+  readonly spellAvailable: boolean;
+  readonly onOpenSpellSettings: () => void;
+  readonly onToggleSpell: () => void;
+  readonly onPrint: () => void;
+  readonly onExportPdf: () => void;
+  readonly onBackup: () => void;
+  readonly onRestore: () => void;
   readonly onOpenAppearance: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -74,6 +86,18 @@ export function createMenuDefinitions({
   onSaveAs,
   onImport,
   hasActiveNote,
+  onFind,
+  onReplace,
+  onFindNext,
+  onFindPrevious,
+  spellEnabled,
+  spellAvailable,
+  onOpenSpellSettings,
+  onToggleSpell,
+  onPrint,
+  onExportPdf,
+  onBackup,
+  onRestore,
   onOpenAppearance,
   onUndo,
   onRedo,
@@ -108,8 +132,15 @@ export function createMenuDefinitions({
         }),
         actionItem('file-import', 'Import…', onImport),
         separator('file-separator-2'),
-        disabledItem('file-print', 'Print…', 'Ctrl+P'),
+        actionItem('file-print', 'Print…', onPrint, {
+          shortcut: 'Ctrl+P',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('file-pdf', 'Export to PDF…', onExportPdf, { disabled: !hasActiveNote }),
         separator('file-separator-3'),
+        actionItem('file-backup', 'Backup…', onBackup),
+        actionItem('file-restore', 'Restore from backup…', onRestore),
+        separator('file-separator-4'),
         disabledItem('file-exit', 'Exit'),
       ],
     },
@@ -125,8 +156,35 @@ export function createMenuDefinitions({
         disabledItem('edit-paste', 'Paste', 'Ctrl+V'),
         disabledItem('edit-select-all', 'Select all', 'Ctrl+A'),
         separator('edit-separator-2'),
-        disabledItem('edit-find', 'Find…', 'Ctrl+F'),
-        disabledItem('edit-replace', 'Replace…', 'Ctrl+H'),
+        actionItem('edit-find', 'Find…', onFind, {
+          shortcut: 'Ctrl+F',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('edit-replace', 'Replace…', onReplace, {
+          shortcut: 'Ctrl+H',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('edit-find-next', 'Find next', onFindNext, {
+          shortcut: 'F3',
+          disabled: !hasActiveNote,
+        }),
+        actionItem('edit-find-previous', 'Find previous', onFindPrevious, {
+          shortcut: 'Shift+F3',
+          disabled: !hasActiveNote,
+        }),
+      ],
+    },
+    {
+      id: 'tools',
+      label: 'Tools',
+      entries: [
+        actionItem(
+          'tools-spell-toggle',
+          spellEnabled ? 'Disable spell checking' : 'Enable spell checking',
+          onToggleSpell,
+          { disabled: !spellAvailable && !spellEnabled },
+        ),
+        actionItem('tools-spell-settings', 'Spell check settings…', onOpenSpellSettings),
       ],
     },
     {

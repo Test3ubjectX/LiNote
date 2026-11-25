@@ -13,6 +13,8 @@ import {
   toggleStrike,
   toggleUnderline,
 } from './commands';
+import { searchPlugin } from './searchPlugin';
+import { spellPlugin } from './spellPlugin';
 
 function placeholderPlugin(): Plugin {
   return new Plugin({
@@ -54,6 +56,8 @@ export function createDocumentEditorState(document: PMNode): EditorState {
       }),
       keymap(baseKeymap),
       placeholderPlugin(),
+      searchPlugin(),
+      spellPlugin(),
     ],
   });
 }

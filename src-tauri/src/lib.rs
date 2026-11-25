@@ -1,4 +1,7 @@
+mod backup;
 mod file_io;
+mod printing;
+mod spell;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -21,6 +24,7 @@ const DATABASE_FILE: &str = "linote.db";
 struct AppState {
     store: Mutex<Store>,
     allowed_files: Mutex<HashSet<PathBuf>>,
+    spell: spell::SpellService,
 }
 
 #[derive(Debug, Serialize)]
@@ -289,6 +293,31 @@ fn save_setting(state: State<'_, AppState>, key: String, value: String) -> Resul
     store.save_setting(&key, &value).map_err(store_error)
 }
 
+// ----- Spell checking -----
+
+#[tauri::command]
+fn spell_languages(state: State<'_, AppState>) -> Result<spell::SpellLanguages, String> {
+    state.spell.languages()
+}
+
+#[tauri::command]
+fn spell_set_language(
+    state: State<'_, AppState>,
+    language: String,
+) -> Result<spell::SpellStatus, String> {
+    state.spell.set_language(&language)
+}
+
+#[tauri::command]
+fn spell_check(state: State<'_, AppState>, words: Vec<String>) -> Result<Vec<String>, String> {
+    state.spell.check(&words)
+}
+
+#[tauri::command]
+fn spell_suggest(state: State<'_, AppState>, word: String) -> Result<Vec<String>, String> {
+    state.spell.suggest(&word)
+}
+
 // ----- External TXT/Markdown files -----
 
 fn dialog_name_for(name: &str, format: FileFormat) -> String {
@@ -410,6 +439,237 @@ async fn file_write(
     .map_err(|_| FileError::new("write-failed", "The file could not be written."))?
 }
 
+// ----- Printing and PDF export -----
+
+#[tauri::command]
+async fn print_document(window: tauri::WebviewWindow) -> Result<(), printing::PrintError> {
+    printing::print_document(&window)
+}
+
+#[tauri::command]
+async fn pdf_pick_save(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    suggested_name: String,
+) -> Result<Option<String>, printing::PrintError> {
+    let name = if suggested_name.to_ascii_lowercase().ends_with(".pdf") {
+        suggested_name
+    } else {
+        format!("{suggested_name}.pdf")
+    };
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Export to PDF")
+            .set_file_name(name)
+            .add_filter("PDF document", &["pdf"])
+            .blocking_save_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| {
+        printing::PrintError::new("dialog-failed", "The PDF save dialog could not be opened.")
+    })?;
+    let picked = picked.map(|path| with_extension_if_missing(path, "pdf"));
+    if let Some(path) = &picked {
+        remember_file(&state, path)
+            .map_err(|_| printing::PrintError::new("invalid-path", "The PDF path is not valid."))?;
+    }
+    Ok(picked)
+}
+
+#[tauri::command]
+async fn pdf_export(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), printing::PrintError> {
+    ensure_file_selected(&state, &path).map_err(|_| {
+        printing::PrintError::new("invalid-path", "Choose the PDF path with Save As.")
+    })?;
+    let target = printing::validate_pdf_path(&path)?;
+    printing::export_pdf(window, &target).await
+}
+
+// ----- Local backup and restore -----
+
+fn backup_dialog_failure() -> backup::BackupError {
+    backup::BackupError::new("dialog-failed", "The backup dialog could not be opened.")
+}
+
+fn with_extension_if_missing(path: String, extension: &str) -> String {
+    if Path::new(&path).extension().is_none() {
+        format!("{path}.{extension}")
+    } else {
+        path
+    }
+}
+
+fn backup_file_name(name: &str) -> String {
+    let candidate = Path::new(name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("LiNote backup")
+        .trim()
+        .trim_start_matches('.');
+    let stem = candidate
+        .strip_suffix(".linote-backup")
+        .unwrap_or(candidate)
+        .trim();
+    let stem = if stem.is_empty() {
+        "LiNote backup"
+    } else {
+        stem
+    };
+    format!("{stem}.{}", backup::BACKUP_EXTENSION)
+}
+
+#[tauri::command]
+async fn backup_pick_save(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    suggested_name: String,
+) -> Result<Option<String>, backup::BackupError> {
+    let name = backup_file_name(&suggested_name);
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Save LiNote backup")
+            .set_file_name(name)
+            .add_filter("LiNote backup", &[backup::BACKUP_EXTENSION])
+            .blocking_save_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| backup_dialog_failure())?;
+    let picked = picked.map(|path| with_extension_if_missing(path, backup::BACKUP_EXTENSION));
+    if let Some(path) = &picked {
+        remember_file(&state, path).map_err(|_| {
+            backup::BackupError::new("invalid-path", "The backup path is not valid.")
+        })?;
+    }
+    Ok(picked)
+}
+
+#[tauri::command]
+async fn backup_pick_restore(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, backup::BackupError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Choose a LiNote backup")
+            .add_filter("LiNote backup", &[backup::BACKUP_EXTENSION])
+            .blocking_pick_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| backup_dialog_failure())?;
+    if let Some(path) = &picked {
+        remember_file(&state, path).map_err(|_| {
+            backup::BackupError::new("invalid-path", "The backup path is not valid.")
+        })?;
+    }
+    Ok(picked)
+}
+
+#[tauri::command]
+async fn backup_create(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<backup::BackupSummary, backup::BackupError> {
+    ensure_file_selected(&state, &path).map_err(|_| {
+        backup::BackupError::new("invalid-path", "Choose the backup with Save As first.")
+    })?;
+    let target = backup::validate_backup_path(&path)?;
+    let staging = app.path().app_data_dir().map_err(|error| {
+        backup::BackupError::new("io", format!("Could not find app data: {error}"))
+    })?;
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let store =
+            lock_store(&state).map_err(|error| backup::BackupError::new("database", error))?;
+        backup::create_backup(&store, &target, &version, &staging)
+    })
+    .await
+    .map_err(|_| backup::BackupError::new("io", "Backup creation stopped unexpectedly."))?
+}
+
+#[tauri::command]
+async fn backup_validate(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<backup::BackupSummary, backup::BackupError> {
+    ensure_file_selected(&state, &path).map_err(|_| {
+        backup::BackupError::new(
+            "invalid-path",
+            "Choose the backup with the Restore dialog first.",
+        )
+    })?;
+    let source = backup::validate_backup_path(&path)?;
+    let staging = app.path().app_data_dir().map_err(|error| {
+        backup::BackupError::new("io", format!("Could not find app data: {error}"))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let validated = backup::validate_backup(&source, &staging)?;
+        Ok(validated.summary)
+    })
+    .await
+    .map_err(|_| backup::BackupError::new("io", "Backup validation stopped unexpectedly."))?
+}
+
+#[tauri::command]
+async fn backup_restore(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<backup::BackupSummary, backup::BackupError> {
+    ensure_file_selected(&state, &path).map_err(|_| {
+        backup::BackupError::new(
+            "invalid-path",
+            "Choose the backup with the Restore dialog first.",
+        )
+    })?;
+    let source = backup::validate_backup_path(&path)?;
+    let database =
+        database_path(&app).map_err(|error| backup::BackupError::new("database", error))?;
+    let staging = app.path().app_data_dir().map_err(|error| {
+        backup::BackupError::new("io", format!("Could not find app data: {error}"))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let validated = backup::validate_backup(&source, &staging)?;
+        let safety = database
+            .parent()
+            .map(|directory| directory.join("linote.db.pre-restore"))
+            .ok_or_else(|| backup::BackupError::new("database", "The database path is invalid."))?;
+        let state = app.state::<AppState>();
+        let mut store =
+            lock_store(&state).map_err(|error| backup::BackupError::new("database", error))?;
+        backup::write_marker(&database)?;
+        match backup::apply_restore(&mut store, &validated.database_path, &safety) {
+            Ok(()) => {
+                backup::clear_marker(&database);
+                Ok(validated.summary)
+            }
+            Err(error) => {
+                if store.integrity_check().is_ok() {
+                    backup::clear_marker(&database);
+                }
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|_| backup::BackupError::new("io", "Restore stopped unexpectedly."))?
+}
+
 // ----- Lifecycle -----
 
 #[tauri::command]
@@ -498,6 +758,7 @@ pub fn run() {
             restrict_permissions(&directory, 0o700)?;
 
             let database = directory.join(DATABASE_FILE);
+            backup::recover_interrupted_restore(&database);
             let store = Store::open(&database)?;
             let allowed_files = store
                 .list_external_paths()?
@@ -514,6 +775,7 @@ pub fn run() {
             app.manage(AppState {
                 store: Mutex::new(store),
                 allowed_files: Mutex::new(allowed_files),
+                spell: spell::SpellService::new(),
             });
             Ok(())
         })
@@ -535,11 +797,23 @@ pub fn run() {
             repair_workspace,
             load_settings,
             save_setting,
+            spell_languages,
+            spell_set_language,
+            spell_check,
+            spell_suggest,
             file_pick_open,
             file_pick_save,
             file_read,
             file_stat,
             file_write,
+            print_document,
+            pdf_pick_save,
+            pdf_export,
+            backup_pick_save,
+            backup_pick_restore,
+            backup_create,
+            backup_validate,
+            backup_restore,
             exit_app,
             create_validation_record,
             get_validation_record,

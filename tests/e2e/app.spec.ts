@@ -162,6 +162,51 @@ test('applies headings, lists, and inline marks from the toolbar', async ({ page
   );
 });
 
+test('finds and replaces in rich-text mode', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('alpha beta alpha');
+
+  await page.keyboard.press('Control+f');
+  await expect(page.getByTestId('find-bar')).toBeVisible();
+  await page.getByLabel('Find text').fill('alpha');
+  await expect(page.getByTestId('find-count')).toHaveText('1 of 2');
+  await expect(page.locator('.search-match')).toHaveCount(2);
+
+  await page.getByLabel('Find text').press('Enter');
+  await expect(page.getByTestId('find-count')).toHaveText('2 of 2');
+
+  await page.getByRole('button', { name: 'Show replace' }).click();
+  await page.getByLabel('Replace with').fill('omega');
+  await page.getByRole('button', { name: 'Replace all' }).click();
+  await expect(editor).toHaveText('omega beta omega');
+  await expect(page.getByRole('status')).toContainText('Replaced 2 occurrences');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('find-bar')).toHaveCount(0);
+});
+
+test('replaces matches in plain-text mode with native undo', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  await page.getByRole('button', { name: 'Plain' }).click();
+  const textarea = page.getByRole('textbox', { name: 'Plain-text editor' });
+  await textarea.fill('alpha beta alpha');
+
+  await page.keyboard.press('Control+h');
+  await page.getByLabel('Find text').fill('alpha');
+  await expect(page.locator('.search-highlight')).toHaveCount(1);
+  await expect(page.locator('.active-highlight')).toHaveCount(1);
+  await page.getByLabel('Replace with').fill('omega');
+  await page.getByRole('button', { name: 'Replace all' }).click();
+  await expect(textarea).toHaveValue('omega beta omega');
+
+  await page.keyboard.press('Control+z');
+  await expect(textarea).toHaveValue('alpha beta alpha');
+});
+
 test('opens the link dialog, rejects unsafe schemes, and applies a safe link', async ({ page }) => {
   await page.goto('/');
   await createTab(page);

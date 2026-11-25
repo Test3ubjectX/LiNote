@@ -72,6 +72,12 @@ pub enum StoreError {
     #[error("note has no matching external file association")]
     ExternalFileNotAssociated,
 
+    #[error("database integrity check failed: {0}")]
+    IntegrityCheck(String),
+
+    #[error("invalid backup database: {0}")]
+    InvalidBackup(String),
+
     #[error("a row written by the store could not be read back")]
     MissingAfterWrite,
 }
@@ -111,6 +117,72 @@ impl Store {
         Ok(self
             .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
+    }
+
+    /// Runs SQLite's integrity check. Used after restoring a backup and when
+    /// recovering an interrupted restore.
+    pub fn integrity_check(&self) -> Result<(), StoreError> {
+        let result: String =
+            self.connection
+                .pragma_query_value(None, "integrity_check", |row| row.get(0))?;
+        if result == "ok" {
+            Ok(())
+        } else {
+            Err(StoreError::IntegrityCheck(result))
+        }
+    }
+
+    /// Uses SQLite's online backup API so a live WAL database is copied
+    /// consistently. The destination is replaced, never appended to.
+    pub fn backup_to(&self, path: &Path) -> Result<(), StoreError> {
+        let _ = std::fs::remove_file(path);
+        self.connection.backup(
+            rusqlite::MAIN_DB,
+            path,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        Ok(())
+    }
+
+    /// Replaces the current database contents with a previously validated SQLite
+    /// backup. The caller must preserve a safety copy before invoking this.
+    pub fn restore_from_database(&mut self, staged: &Path) -> Result<(), StoreError> {
+        let source = Connection::open(staged)?;
+        let source_version: i32 =
+            source.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if source_version > SCHEMA_VERSION {
+            return Err(StoreError::UnsupportedSchema {
+                found: source_version,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        if source_version != SCHEMA_VERSION {
+            return Err(StoreError::InvalidBackup(format!(
+                "backup schema version {source_version} does not match {SCHEMA_VERSION}"
+            )));
+        }
+        let integrity: String =
+            source.pragma_query_value(None, "integrity_check", |row| row.get(0))?;
+        if integrity != "ok" {
+            return Err(StoreError::IntegrityCheck(integrity));
+        }
+
+        let backup = rusqlite::backup::Backup::new(&source, &mut self.connection)?;
+        backup.run_to_completion(
+            100,
+            Duration::from_millis(5),
+            None::<fn(rusqlite::backup::Progress)>,
+        )?;
+        drop(backup);
+        drop(source);
+
+        self.integrity_check()?;
+        if self.schema_version()? != SCHEMA_VERSION {
+            return Err(StoreError::InvalidBackup(
+                "restored database has an unexpected schema version".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     // ----- Phase 0 validation records (retained for the developer prototype) -----
@@ -445,6 +517,52 @@ mod tests {
             "value"
         );
         assert!(store.delete_validation_record(created.id).expect("delete"));
+    }
+
+    #[test]
+    fn backs_up_and_restores_a_consistent_database() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("source.db");
+        let mut source = Store::open(&source_path).expect("source");
+        source
+            .create_note_tab("Backed up", r#"{"format":"linote-document","formatVersion":1,"schemaVersion":2,"document":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"kept"}]}]}}"#, "rich")
+            .expect("note");
+        source
+            .save_setting("appearance", "{\"mode\":\"dark\"}")
+            .expect("setting");
+
+        let backup_path = directory.path().join("backup.db");
+        source.backup_to(&backup_path).expect("backup");
+        assert!(backup_path.exists());
+
+        let mut target = Store::open_in_memory().expect("target");
+        target.restore_from_database(&backup_path).expect("restore");
+        target.integrity_check().expect("integrity");
+        assert_eq!(target.schema_version().expect("version"), SCHEMA_VERSION);
+        let workspace = target.load_workspace().expect("workspace");
+        assert_eq!(workspace.tabs.len(), 1);
+        assert_eq!(workspace.tabs[0].note.title, "Backed up");
+        assert_eq!(
+            target.get_setting("appearance").expect("get").as_deref(),
+            Some("{\"mode\":\"dark\"}")
+        );
+    }
+
+    #[test]
+    fn refuses_to_restore_an_unsupported_backup_schema() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("future.db");
+        {
+            let connection = Connection::open(&path).expect("open");
+            connection
+                .execute_batch("PRAGMA user_version = 99;")
+                .expect("version");
+        }
+        let mut target = Store::open_in_memory().expect("target");
+        assert!(matches!(
+            target.restore_from_database(&path),
+            Err(StoreError::UnsupportedSchema { found: 99, .. })
+        ));
     }
 
     #[test]

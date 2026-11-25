@@ -60,6 +60,11 @@ export function suggestedFileName(title: string, format: FileFormat): string {
   return `${sanitizeFileStem(title)}.${format}`;
 }
 
+/** PDF is an export name only; it never becomes a document association. */
+export function suggestedPdfFileName(title: string): string {
+  return `${sanitizeFileStem(title)}.pdf`;
+}
+
 /**
  * Adds the selected format's extension when the dialog returns a bare name.
  * An explicit unsupported extension is left alone so the user sees an error

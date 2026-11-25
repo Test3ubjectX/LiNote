@@ -139,6 +139,9 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 
 - Rich/plain editing, selection-aware toolbar, history, statistics, links, zoom, persistent notes, tab lifecycle, retention Undo, session recovery, settings migration, and single-instance behavior are implemented.
 - External `.txt`/`.md` Open, Import, Save, and Save As use native dialogs and the existing menu/dialog tokens. Loss and conflict confirmations state what changes and keep the destructive action secondary to Cancel. File-associated tabs show the filename and an unsaved-external indicator; temporary notes remain distinguishable.
+- Find/replace uses a compact inline bar below the toolbar, not a floating window. Counts and no-result feedback are live and visible; match highlights use the accent-subtle tokens, and the active match is stronger. Escape closes the bar without changing content.
+- Spell suggestions use the existing context-menu pattern; underlines use the danger token and are decorations only. Spell settings use the standard modal with an enable checkbox, language select, and installation guidance when unavailable.
+- Print/PDF output is deliberately light and document-only: A4, readable serif body text, dark text on white, no chrome/decorations, and no screen-theme colours. Backup/restore dialogs use the standard destructive-confirmation pattern, with Cancel focused and a clear statement that the workspace is replaced.
 - The Phase 0 editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
 
 ## Acceptance review

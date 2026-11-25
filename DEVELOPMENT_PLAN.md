@@ -134,15 +134,32 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **UI/security:** Menus and shortcuts are wired to the file service; tabs display filenames and external dirty state; capabilities remain `core:default`; no network access or unrestricted filesystem API is exposed.
 - **Quality:** TypeScript, ESLint, Prettier, Vitest, Playwright, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build results are recorded in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
-## Phase 5 — Product polish and integration
+## Phase 5 — Productivity features
 
-**Work:** Tab UX, close controls, menus, keyboard shortcuts, compact toolbar overflow, status bar, empty states, focus behavior, single-instance activation, update notification UX, localization-ready strings, and accessibility review.
+**Status:** Complete (2026-11-25). Remaining product-polish/update-notification work is carried with Phase 6/7. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for command-level evidence and [ARCHITECTURE.md](ARCHITECTURE.md) for the implemented design.
 
-**Acceptance criteria:** Launching a second process focuses the existing window and does not create a second note/session; tabs support creation, close, reorder, and selection without data loss; update check only notifies and requires explicit user choice to visit/download; no unexpected network calls occur; core flows pass Playwright and manual keyboard/accessibility review.
+**Work completed:**
+
+- Find/replace across rich and plain modes with literal Unicode matching, case-sensitive/whole-word toggles, all-match highlighting, current/total counts, navigation, and undoable replacement.
+- Offline spell checking through system Hunspell dictionaries (`spellbook`), with suggestions, ignore, personal dictionary, enable/disable, language selection, and decoration-only rendering.
+- Document-only printing through the WebKitGTK print dialog and PDF export through a temporary file plus atomic rename, both using a print-only portal and light A4 layout.
+- Local backup/restore: SQLite online snapshot in a validated `.linote-backup` ZIP, explicit confirmation, private staging, integrity/schema/checksum rejection, safety copy, rollback, interrupted-restore recovery, and reload after success.
+- Menus and shortcuts: Edit Find/Replace/Find next/previous, Tools spell controls, File Print/Export PDF/Backup/Restore; Ctrl+F/H/P; F3/Shift+F3.
+- Persisted spell preferences in the existing settings table; no schema migration required.
+
+**Acceptance evidence:**
+
+- Find/replace: navigation, counts, case sensitivity, whole word, Unicode, punctuation, empty and repeated queries, rich mark preservation, plain native undo, and replace-all tests pass; Playwright covers both modes.
+- Spell checking: correct/misspelled words, suggestions, ignore, personal dictionary, language/enable settings, unavailable dictionaries, link/URL filtering, large/debounced checks, and offline service tests pass; installed en_US dictionary loading was verified.
+- Printing/PDF: print-only HTML excludes UI and decorations, preserves headings/lists/marks/links/Unicode, plain mode is preformatted, empty/long documents render, and source documents are unchanged. Native print/PDF dialogs could not be automated; the generated content and command boundaries are tested.
+- Backup/restore: empty/multiple/rich/file-associated notes, settings, workspace state, checksum/integrity, unsupported version, corrupt archive, traversal/symlink entries, failed-restore rollback, and reopen persistence are covered by Rust tests. Native dialog interaction remains manual.
+- Regression: all Phase 0–4 tests remain and pass; capabilities remain `core:default`; no network access was added.
+
+**Known limitations:** Dictionary packages are external system dependencies; native print preview/pagination is platform-provided; page numbers are not added; PDF export requires WebKitGTK's print-to-file backend; backups are unencrypted and do not include external document files.
 
 ## Phase 6 — Security, performance, and compatibility hardening
 
-**Work:** Threat-model review, dependency audit, static analysis, fuzz/property tests for parsers and serializer, database migration tests, Tauri permission review, malicious-file tests, resource-use profiling, and Fedora/Debian compatibility runs.
+**Work:** Threat-model review, dependency audit, static analysis, fuzz/property tests for parsers/serializer/backups, database migration tests, Tauri permission review, malicious-file tests, resource-use profiling, Fedora/Debian compatibility runs, and remaining product-polish/update-notification work.
 
 **Acceptance criteria:** No unresolved critical/high security findings; medium findings have owner and disposition; file parser limits and recovery behavior are tested; package permissions and update behavior are reviewed; startup, memory, and autosave targets set in Phase 0 are met or documented with approved exceptions.
 
