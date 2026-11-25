@@ -10,7 +10,7 @@ Security is part of the release gate. The proposed threat model is a desktop app
 
 **Threat actors/events:** malicious crafted file, malformed or oversized document, compromised dependency or release account, local unprivileged process, path traversal, accidental data loss, injection through rendered links/content, and misleading update metadata.
 
-## Implemented controls (Phases 0–2)
+## Implemented controls (Phases 0–3)
 
 The project implements a narrow subset of these controls and must not be treated as a release-ready security review:
 
@@ -23,7 +23,12 @@ The project implements a narrow subset of these controls and must not be treated
 - Document parsing rejects unknown schema versions, unsafe link schemes, invalid colours, font sizes/families, alignment, and heading levels. Reconciliation self-checks that the edited plain text is reproduced exactly.
 - Highlight marks compute a theme-independent readable foreground, preventing low-contrast text over pale or dark highlights.
 - The Phase 1/2 interface makes no network calls and stores no note content. Its only persisted frontend state is the appearance preference (`mode`, `accent`, `customAccent`) under `linote.appearance.v1`; it contains no note text, paths, or identifiers. Editor content is memory-only in Phase 2.
-- No note content is logged. The editor adds no Tauri permissions; the capability allowlist remains `core:default`.
+- Persisted notes live only in LiNote's SQLite database. Rust validates note IDs (UUID), titles, modes, document envelopes (format/format version/schema version/size), setting keys/values, and retention operations. All statements are parameterized; related writes (note + tab + active state, close + retention, undo, reorder) are transactional.
+- Foreign keys prevent orphan workspace/retention records; migration failures roll back atomically and newer schemas are rejected. A malformed note document is removed from the visible workspace with a warning while its database row is retained rather than silently deleted.
+- The database and WAL/SHM files are restricted to `0600` inside a `0700` app-data directory. The frontend receives no database path for SQL/file operations and cannot issue SQL.
+- Close-retention records contain a note reference rather than a duplicate document. Expired records and unopened notes are cleaned transactionally at startup and during normal operation.
+- Single-instance behavior uses the Tauri plugin; a second process exits without opening a second database/workspace. The shutdown path flushes through typed commands and adds no shell/filesystem capability.
+- No note content is logged. The editor/persistence layer adds no Tauri permissions; the capability allowlist remains `core:default`.
 - Icon-only controls require an accessible label and tooltip; the shared control components enforce this. Menus and tabs use explicit ARIA state and keyboard handling.
 - `lucide-react` was reviewed under the dependency policy: one tree-shaken icon library, no runtime network behaviour, no telemetry, ISC licence.
 - CI uses read-only repository permissions and no secrets. The workflow has not yet run on GitHub because no remote is configured.
@@ -50,6 +55,7 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 - Unit and property tests for serializers, parsers, plain projection/reconciliation, path validation, SQL repository, migration, and close/Undo lifecycle.
 - Component tests for theme resolution, appearance persistence, menu/tab semantics, and disabled-state honesty; Playwright checks the shell, editor, plain-mode round trips, link rejection, and prototype in Chromium.
 - Model tests cover unsafe link rejection, invalid schema attributes, serialization versions, and the 5,000-word reconciliation path.
+- Rust tests cover migrations (including failed rollback), revision conflict rejection, FK/cascade behavior, retention expiry, workspace repair, settings validation, and reopen persistence. Controller tests cover autosave failure visibility, flush-before-close, plain-draft reconciliation, restart restoration, and malformed workspace recovery.
 - Fuzz malformed `.linote`, Markdown, and large text inputs; test resource limits and recovery.
 - Test Tauri command authorization and ensure untrusted content cannot invoke privileged operations.
 - Run dependency, static, secret, and license scans; inspect transitive dependencies and generated package permissions.

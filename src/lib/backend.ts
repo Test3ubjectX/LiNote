@@ -1,4 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
+import type {
+  CleanupResult,
+  CloseResult,
+  CreatedTab,
+  EditingMode,
+  NoteRecord,
+  RestoredTab,
+  ViewState,
+  WorkspaceMeta,
+  WorkspaceSnapshot,
+} from './persistence/types';
 
 export interface AppInfo {
   readonly name: string;
@@ -6,6 +17,7 @@ export interface AppInfo {
   readonly schemaVersion: number;
   readonly databasePath: string;
   readonly backend: string;
+  readonly closeRetentionMs: number;
 }
 
 export interface ValidationRecord {
@@ -62,6 +74,86 @@ export const backend = {
 
   countValidationRecords(): Promise<number> {
     return invoke<number>('count_validation_records');
+  },
+
+  loadWorkspace(): Promise<WorkspaceSnapshot> {
+    return invoke<WorkspaceSnapshot>('workspace_load');
+  },
+
+  createNoteTab(title: string, documentJson: string, mode: EditingMode): Promise<CreatedTab> {
+    return invoke<CreatedTab>('create_note_tab', { title, documentJson, mode });
+  },
+
+  saveNote(
+    noteId: string,
+    expectedRevision: number,
+    documentJson: string,
+    mode: EditingMode,
+    view: ViewState,
+  ): Promise<NoteRecord> {
+    return invoke<NoteRecord>('save_note', {
+      request: {
+        noteId,
+        expectedRevision,
+        documentJson,
+        mode,
+        cursorAnchor: view.cursorAnchor,
+        cursorHead: view.cursorHead,
+        scrollTop: view.scrollTop,
+      },
+    });
+  },
+
+  renameNote(noteId: string, title: string, expectedRevision: number): Promise<NoteRecord> {
+    return invoke<NoteRecord>('rename_note', { noteId, title, expectedRevision });
+  },
+
+  saveTabView(noteId: string, view: ViewState): Promise<boolean> {
+    return invoke<boolean>('save_tab_view', {
+      noteId,
+      cursorAnchor: view.cursorAnchor,
+      cursorHead: view.cursorHead,
+      scrollTop: view.scrollTop,
+    });
+  },
+
+  setActiveTab(noteId: string): Promise<WorkspaceMeta> {
+    return invoke<WorkspaceMeta>('set_active_tab', { noteId });
+  },
+
+  reorderTabs(noteIds: readonly string[], activeNoteId: string | null): Promise<WorkspaceMeta> {
+    return invoke<WorkspaceMeta>('reorder_tabs', { noteIds, activeNoteId });
+  },
+
+  closeTabs(noteIds: readonly string[], activeAfter: string | null): Promise<CloseResult> {
+    return invoke<CloseResult>('close_tabs', { noteIds, activeAfter });
+  },
+
+  undoClose(pendingId: string): Promise<RestoredTab> {
+    return invoke<RestoredTab>('undo_close', { pendingId });
+  },
+
+  cleanupExpiredCloses(): Promise<CleanupResult> {
+    return invoke<CleanupResult>('cleanup_expired_closes');
+  },
+
+  repairWorkspace(
+    validNoteIds: readonly string[],
+    activeNoteId: string | null,
+  ): Promise<WorkspaceMeta> {
+    return invoke<WorkspaceMeta>('repair_workspace', { validNoteIds, activeNoteId });
+  },
+
+  loadSettings(): Promise<Record<string, string>> {
+    return invoke<Record<string, string>>('load_settings');
+  },
+
+  saveSetting(key: string, value: string): Promise<void> {
+    return invoke<void>('save_setting', { key, value });
+  },
+
+  exitApp(): Promise<void> {
+    return invoke<void>('exit_app');
   },
 };
 

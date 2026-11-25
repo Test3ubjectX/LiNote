@@ -6,8 +6,8 @@ import {
   loadAppearancePreferences,
   normalizeHexColour,
   resolveAccentColour,
-  saveAppearancePreferences,
 } from './appearanceSettings';
+import { persistAppearance } from './appearanceService';
 import type {
   AccentId,
   AppearancePreferences,
@@ -62,7 +62,7 @@ export function ThemeProvider({
 
   useEffect(() => {
     if (!persist) return;
-    saveAppearancePreferences(preferences, storage);
+    void persistAppearance(preferences, storage);
   }, [persist, preferences, storage]);
 
   const setMode = useCallback((mode: ThemeMode) => {

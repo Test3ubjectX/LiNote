@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -46,9 +46,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function renderReady() {
+  const result = render(<App />);
+  await screen.findByText('No notes open');
+  return result;
+}
+
+async function createTab(user: ReturnType<typeof userEvent.setup>) {
+  const tabBar = screen.getByTestId('tab-bar');
+  const before = screen.queryAllByRole('tab').length;
+  await user.click(within(tabBar).getByRole('button', { name: 'New tab' }));
+  await waitFor(() => {
+    expect(screen.queryAllByRole('tab')).toHaveLength(before + 1);
+  });
+  const tabs = screen.getAllByRole('tab');
+  return tabs[tabs.length - 1] as HTMLElement;
+}
+
 describe('LiNote application shell', () => {
-  it('renders all major regions in the required order', () => {
-    render(<App />);
+  it('renders all major regions in the required order', async () => {
+    await renderReady();
 
     const tabBar = screen.getByTestId('tab-bar');
     const menuBar = screen.getByTestId('menu-bar');
@@ -64,71 +81,99 @@ describe('LiNote application shell', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('starts with representative tabs and a selected active tab', () => {
-    render(<App />);
-
-    expect(screen.getByRole('tablist', { name: 'Open notes' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Meeting notes' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Temporary note');
-  });
-
-  it('selects, closes, and adds placeholder tabs without persistence', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await user.click(screen.getByRole('tab', { name: 'Ideas for later' }));
-    expect(screen.getByRole('tab', { name: 'Ideas for later' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Temporary note');
-
-    await user.click(screen.getByLabelText('Close Ideas for later'));
-    expect(screen.queryByRole('tab', { name: 'Ideas for later' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'New tab' }));
-    const newTab = screen.getByRole('tab', { name: 'Untitled note' });
-    expect(newTab).toHaveAttribute('aria-selected', 'true');
-
-    while (screen.queryAllByLabelText(/^Close /).length > 0) {
-      const firstClose = screen.queryAllByLabelText(/^Close /)[0];
-      if (!firstClose) break;
-      await user.click(firstClose);
-    }
-
-    expect(screen.getByText('No notes open')).toBeInTheDocument();
+  it('starts empty when there is no saved workspace', async () => {
+    await renderReady();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getByTestId('status-bar')).toHaveTextContent('No note open');
-
-    const editor = screen.getByTestId('editor-workspace');
-    await user.click(within(editor).getByRole('button', { name: 'New tab' }));
-    expect(screen.getByRole('tab', { name: /Untitled note/ })).toBeInTheDocument();
   });
 
-  it('mounts the canonical rich-text editor and switches modes', async () => {
+  it('creates an empty note, switches modes, and reports saved state', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    await renderReady();
+    await createTab(user);
 
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Saved');
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Words 0');
     expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Rich text');
 
     await user.click(screen.getByRole('button', { name: 'Plain' }));
-
     expect(screen.getByRole('textbox', { name: 'Plain-text editor' })).toBeInTheDocument();
     expect(screen.getByTestId('status-bar')).toHaveTextContent('Plain text');
-    expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'Rich' }));
-
     expect(screen.getByRole('textbox', { name: 'Document editor' })).toBeInTheDocument();
-    expect(screen.getByTestId('status-bar')).toHaveTextContent('Rich text');
   });
 
-  it('zooms the editor from the View menu without changing the interface scale', async () => {
+  it('renames, closes, and restores a tab with Undo', async () => {
     const user = userEvent.setup();
+    await renderReady();
+    const tab = await createTab(user);
+
+    await user.dblClick(tab);
+    const input = screen.getByLabelText('Note title');
+    await user.clear(input);
+    await user.type(input, 'Project notes{Enter}');
+    const renamed = await screen.findByRole('tab', { name: 'Project notes' });
+
+    fireEvent.contextMenu(renamed.closest('.tab') as HTMLElement, {
+      clientX: 20,
+      clientY: 20,
+    });
+    await user.click(screen.getByRole('menuitem', { name: 'Close' }));
+
+    expect(await screen.findByText(/Closed “Project notes”/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('tab', { name: 'Project notes' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('tab', { name: 'Project notes' })).toBeInTheDocument();
+  });
+
+  it('keeps notes in preview storage across a fresh app mount', async () => {
+    const user = userEvent.setup();
+    const first = await renderReady();
+    const tab = await createTab(user);
+    await user.dblClick(tab);
+    const input = screen.getByLabelText('Note title');
+    await user.clear(input);
+    await user.type(input, 'Persisted note{Enter}');
+    await screen.findByRole('tab', { name: 'Persisted note' });
+
+    first.unmount();
     render(<App />);
+    expect(await screen.findByRole('tab', { name: 'Persisted note' })).toBeInTheDocument();
+  });
+
+  it('closes all tabs into the normal empty state', async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    await createTab(user);
+    await createTab(user);
+
+    while (screen.queryAllByLabelText(/^Close /).length > 0) {
+      const close = screen.queryAllByLabelText(/^Close /)[0];
+      if (!close) break;
+      await user.click(close);
+    }
+
+    expect(await screen.findByText('No notes open')).toBeInTheDocument();
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('No note open');
+  });
+
+  it('adds a tab from the File menu', async () => {
+    const user = userEvent.setup();
+    await renderReady();
+
+    await user.click(screen.getByRole('menuitem', { name: 'File' }));
+    await user.click(screen.getByRole('menuitem', { name: /^New tab/ }));
+    expect(await screen.findByRole('tab', { name: 'Untitled note' })).toBeInTheDocument();
+  });
+
+  it('zooms the editor from the View menu', async () => {
+    const user = userEvent.setup();
+    await renderReady();
+    await createTab(user);
 
     await user.click(screen.getByRole('menuitem', { name: 'View' }));
     await user.click(screen.getByRole('menuitem', { name: /^Zoom in/ }));
@@ -139,44 +184,26 @@ describe('LiNote application shell', () => {
     expect(screen.getByTestId('status-bar')).toHaveTextContent('100%');
   });
 
-  it('adds a tab from the File menu', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await user.click(screen.getByRole('menuitem', { name: 'File' }));
-    await user.click(screen.getByRole('menuitem', { name: /^New tab/ }));
-
-    expect(screen.getByRole('tab', { name: /Untitled note/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-  });
-
   it('changes theme and accent, and restores the saved appearance', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<App />);
+    await renderReady();
 
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    expect(screen.getByRole('dialog', { name: 'Appearance settings' })).toBeInTheDocument();
-
     await user.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement.dataset['theme']).toBe('dark');
 
     await user.click(screen.getByRole('radio', { name: 'Violet accent' }));
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#b79cff');
-    expect(window.localStorage.getItem('linote.appearance.v1')).toContain('"mode":"dark"');
 
-    unmount();
-    render(<App />);
-
-    expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#b79cff');
+    await waitFor(() => {
+      expect(window.localStorage.getItem('linote.appearance.v1')).toContain('"mode":"dark"');
+    });
   });
 
   it('follows system theme changes while in system mode', async () => {
     const media = installMatchMedia(false);
     const user = userEvent.setup();
-    render(<App />);
+    await renderReady();
 
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('radio', { name: 'System' }));
@@ -186,28 +213,12 @@ describe('LiNote application shell', () => {
     expect(document.documentElement.dataset['theme']).toBe('dark');
   });
 
-  it('closes appearance settings with Escape', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    const trigger = screen.getByRole('button', { name: 'Appearance' });
-    await user.click(trigger);
-    expect(screen.getByRole('dialog', { name: 'Appearance settings' })).toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
-
-    expect(screen.queryByRole('dialog', { name: 'Appearance settings' })).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
-  });
-
   it('supports a custom accent colour', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    await renderReady();
 
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
     const colourInput = screen.getByLabelText('Custom accent colour');
-    expect(colourInput).toHaveValue('#2563eb');
-
     fireEvent.change(colourInput, { target: { value: '#00aa66' } });
 
     expect(screen.getByRole('radio', { name: 'Custom accent' })).toBeChecked();

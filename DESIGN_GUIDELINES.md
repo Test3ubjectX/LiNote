@@ -122,17 +122,25 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 - **Formatting state:** selection-aware active/inactive/mixed states are required. Mixed marks use `aria-pressed="mixed"`; mixed colours use a dashed indicator; mixed font values show a disabled “Mixed” option. The toolbar must never display stale state.
 - **Mode clarity:** Rich/Plain is always visible in the toolbar and repeated textually in the status bar. Switching does not reset the document, scroll to the top, or add formatting to plain text.
 - **Plain mode:** plain text only, no Markdown/HTML decoration, same margins and font size as rich mode, native textarea selection and undo.
-- **Status bar:** 1-based line/column, word and character counts, mode, UTF-8, zoom, and a non-misleading save state (“Temporary note”, “Unsaved changes”, “No note open”). Never say “Saved locally” when no persistence exists.
+- **Status bar:** 1-based line/column, word and character counts, mode, UTF-8, zoom, and the backend-confirmed save state (`Saving…`, `Saved`, `Unsaved changes`, `Save failed`, or `No note open`). “Saved” appears only after a successful SQLite commit.
 - **Zoom:** affects editor content only (50–200%, 10% steps) and never changes font marks. Controls live in View and Ctrl+=/−/0.
 - **Keyboard:** focus is always visible on controls; the writing caret is the focus indicator in the text surface. Tab order follows chrome then editor. Shortcuts are documented in README/architecture; menus remain keyboard accessible.
 
+## Persistence, tab lifecycle, and feedback
+
+- **Tabs:** active indicator and close controls remain as established. The context menu uses the shared menu surface; rename replaces the label with a single-line input (Enter confirms, Escape cancels, empty cancels). Dragging shows a 45% source and a 2px accent insertion line on the target side; close controls never start a drag. Double-click and context-menu Rename must not conflict with close.
+- **Close Undo:** a compact toast above the status bar names the most recently closed note and offers a single Undo. It is non-blocking, keyboard reachable, and auto-disappears after the 5-second retention expiry. Multiple closes show “and N more”; Undo is last-closed-first.
+- **Empty states:** with no saved tabs, show a quiet centred “No notes open” with a New tab action and a one-line explanation that notes save automatically. Do not create demo notes.
+- **Save feedback:** status transitions are honest: a local edit shows Unsaved changes, an in-flight commit shows Saving…, success shows Saved with a green dot, and failure shows Save failed with the error on hover/title. The toolbar/tab dirty dot clears only after the commit succeeds.
+- **Recovery warnings:** unreadable stored documents or load failures show a compact dismissible error above the writing surface (or the empty state for load failure). Never silently replace data.
+- **Loading:** while SQLite restoration is in progress, show a quiet “Loading notes…” rather than an empty state flash.
+
 ## Phase boundaries
 
-- Rich/plain editing, selection-aware toolbar, history, statistics, links, and zoom are implemented.
-- Tabs and `+` still create/close/select in-memory sessions only; no note is persisted or restored.
-- Menus expose planned commands as disabled except New tab, Appearance, Undo/Redo when available, and zoom.
+- Rich/plain editing, selection-aware toolbar, history, statistics, links, zoom, persistent notes, tab lifecycle, retention Undo, session recovery, settings migration, and single-instance behavior are implemented.
+- External TXT/Markdown/`.linote` open/save/export workflows are Phase 4. Internal notes do not expose a manual Save button.
 - The Phase 0 editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
 
 ## Acceptance review
 
-Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Phase 2 reviewed native light rendering plus formatted light/dark and 640×480 Chromium previews; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Phase 3 reviewed native migration/empty/restored workspace states, the single-instance process behavior, and formatted light/dark/640×480 Chromium previews including the Undo toast; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).

@@ -5,8 +5,8 @@ import { StatusBar } from './StatusBar';
 const statistics = { line: 3, column: 7, words: 12, characters: 66 };
 
 describe('StatusBar', () => {
-  it('renders accurate editor values and the temporary note state', () => {
-    render(<StatusBar hasNote mode="rich" statistics={statistics} zoom={100} dirty={false} />);
+  it('shows accurate editor values and a committed save state', () => {
+    render(<StatusBar hasNote mode="rich" statistics={statistics} zoom={100} saveStatus="saved" />);
 
     const bar = screen.getByTestId('status-bar');
     expect(bar).toHaveTextContent('Rich text');
@@ -15,18 +15,43 @@ describe('StatusBar', () => {
     expect(bar).toHaveTextContent('Characters 66');
     expect(bar).toHaveTextContent('UTF-8');
     expect(bar).toHaveTextContent('100%');
-    expect(bar).toHaveTextContent('Temporary note');
-    expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'neutral');
+    expect(bar).toHaveTextContent('Saved');
+    expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'success');
   });
 
   it('shows plain mode, zoom, and unsaved changes', () => {
-    render(<StatusBar hasNote mode="plain" statistics={statistics} zoom={120} dirty />);
+    render(
+      <StatusBar hasNote mode="plain" statistics={statistics} zoom={120} saveStatus="unsaved" />,
+    );
 
     const bar = screen.getByTestId('status-bar');
     expect(bar).toHaveTextContent('Plain text');
     expect(bar).toHaveTextContent('120%');
     expect(bar).toHaveTextContent('Unsaved changes');
     expect(bar.querySelector('.status-save')).toHaveAttribute('data-tone', 'warning');
+  });
+
+  it('shows saving and save errors without claiming success', () => {
+    const { rerender } = render(
+      <StatusBar hasNote mode="rich" statistics={statistics} zoom={100} saveStatus="saving" />,
+    );
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Saving…');
+
+    rerender(
+      <StatusBar
+        hasNote
+        mode="rich"
+        statistics={statistics}
+        zoom={100}
+        saveStatus="error"
+        saveError="database unavailable"
+      />,
+    );
+    expect(screen.getByTestId('status-bar')).toHaveTextContent('Save failed');
+    expect(screen.getByTestId('status-bar').querySelector('.status-save')).toHaveAttribute(
+      'title',
+      'database unavailable',
+    );
   });
 
   it('shows an empty state when no note is open', () => {
@@ -36,7 +61,7 @@ describe('StatusBar', () => {
         mode="rich"
         statistics={{ line: 1, column: 1, words: 0, characters: 0 }}
         zoom={100}
-        dirty={false}
+        saveStatus="saved"
       />,
     );
 

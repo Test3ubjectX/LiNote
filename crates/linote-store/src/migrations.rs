@@ -1,0 +1,190 @@
+use rusqlite::{params, Connection};
+
+use crate::{now_ms, StoreError, SCHEMA_VERSION};
+
+/// Applies each migration in its own transaction. `user_version` is updated inside
+/// the same transaction, so a failed migration leaves the previous schema intact.
+pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
+    let mut version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+
+    if version > SCHEMA_VERSION {
+        return Err(StoreError::UnsupportedSchema {
+            found: version,
+            supported: SCHEMA_VERSION,
+        });
+    }
+
+    while version < SCHEMA_VERSION {
+        let transaction = connection.transaction()?;
+        match version {
+            0 => migration_phase0(&transaction)?,
+            1 => migration_phase3(&transaction)?,
+            _ => {
+                return Err(StoreError::UnsupportedSchema {
+                    found: version,
+                    supported: SCHEMA_VERSION,
+                });
+            }
+        }
+        transaction.pragma_update(None, "user_version", version + 1)?;
+        transaction.commit()?;
+        version += 1;
+    }
+
+    Ok(())
+}
+
+fn migration_phase0(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+    transaction.execute_batch(
+        "CREATE TABLE validation_records (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             label TEXT NOT NULL,
+             value TEXT NOT NULL,
+             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+         );",
+    )?;
+    Ok(())
+}
+
+fn migration_phase3(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+    transaction.execute_batch(
+        "CREATE TABLE notes (
+             id TEXT PRIMARY KEY NOT NULL,
+             title TEXT NOT NULL,
+             document_json TEXT NOT NULL,
+             document_schema_version INTEGER NOT NULL,
+             mode TEXT NOT NULL CHECK (mode IN ('rich', 'plain')),
+             revision INTEGER NOT NULL DEFAULT 0,
+             created_at_ms INTEGER NOT NULL,
+             updated_at_ms INTEGER NOT NULL,
+             last_accessed_at_ms INTEGER NOT NULL,
+             is_temporary INTEGER NOT NULL DEFAULT 1 CHECK (is_temporary IN (0, 1))
+         );
+         CREATE INDEX idx_notes_updated_at ON notes (updated_at_ms DESC);
+
+         CREATE TABLE workspace_state (
+             id INTEGER PRIMARY KEY CHECK (id = 1),
+             active_note_id TEXT REFERENCES notes (id) ON DELETE SET NULL,
+             updated_at_ms INTEGER NOT NULL
+         );
+
+         CREATE TABLE workspace_tabs (
+             note_id TEXT PRIMARY KEY NOT NULL REFERENCES notes (id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             cursor_anchor INTEGER NOT NULL DEFAULT 0,
+             cursor_head INTEGER NOT NULL DEFAULT 0,
+             scroll_top REAL NOT NULL DEFAULT 0,
+             updated_at_ms INTEGER NOT NULL
+         );
+         CREATE INDEX idx_workspace_tabs_position ON workspace_tabs (position);
+
+         CREATE TABLE pending_closes (
+             id TEXT PRIMARY KEY NOT NULL,
+             note_id TEXT NOT NULL UNIQUE REFERENCES notes (id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             cursor_anchor INTEGER NOT NULL DEFAULT 0,
+             cursor_head INTEGER NOT NULL DEFAULT 0,
+             scroll_top REAL NOT NULL DEFAULT 0,
+             closed_at_ms INTEGER NOT NULL,
+             expires_at_ms INTEGER NOT NULL
+         );
+         CREATE INDEX idx_pending_closes_expiry ON pending_closes (expires_at_ms);
+
+         CREATE TABLE settings (
+             key TEXT PRIMARY KEY NOT NULL,
+             value TEXT NOT NULL,
+             updated_at_ms INTEGER NOT NULL
+         );",
+    )?;
+    transaction.execute(
+        "INSERT INTO workspace_state (id, active_note_id, updated_at_ms)
+         VALUES (1, NULL, ?1)",
+        params![now_ms()],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Store, SCHEMA_VERSION};
+    use rusqlite::Connection;
+    use tempfile::TempDir;
+
+    fn phase0_database(path: &std::path::Path) {
+        let connection = Connection::open(path).expect("open raw");
+        connection
+            .execute_batch(
+                "CREATE TABLE validation_records (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     label TEXT NOT NULL,
+                     value TEXT NOT NULL,
+                     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                 );
+                 INSERT INTO validation_records (label, value) VALUES ('legacy', 'kept');
+                 PRAGMA user_version = 1;",
+            )
+            .expect("phase 0 schema");
+    }
+
+    #[test]
+    fn migrates_a_phase0_database_and_preserves_its_data() {
+        let directory = TempDir::new().expect("temp dir");
+        let path = directory.path().join("legacy.db");
+        phase0_database(&path);
+
+        let store = Store::open(&path).expect("migrate");
+        assert_eq!(store.schema_version().expect("version"), SCHEMA_VERSION);
+        let record = store
+            .get_validation_record(1)
+            .expect("read")
+            .expect("legacy row");
+        assert_eq!(record.value, "kept");
+    }
+
+    #[test]
+    fn failed_migration_rolls_back_and_keeps_previous_version() {
+        let directory = TempDir::new().expect("temp dir");
+        let path = directory.path().join("broken.db");
+        phase0_database(&path);
+        {
+            let connection = Connection::open(&path).expect("open raw");
+            connection
+                .execute_batch("CREATE TABLE notes (wrong TEXT);")
+                .expect("conflicting table");
+        }
+
+        let error = Store::open(&path).expect_err("migration must fail");
+        assert!(matches!(error, StoreError::Sqlite(_)));
+
+        let connection = Connection::open(&path).expect("reopen raw");
+        let version: i32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("version");
+        assert_eq!(version, 1);
+    }
+
+    #[test]
+    fn creates_all_phase3_tables_on_a_fresh_database() {
+        let store = Store::open_in_memory().expect("store");
+        let mut statement = store
+            .connection
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .expect("prepare");
+        let tables: Vec<String> = statement
+            .query_map([], |row| row.get(0))
+            .expect("query")
+            .map(|row| row.expect("table"))
+            .collect();
+        for expected in [
+            "notes",
+            "pending_closes",
+            "settings",
+            "validation_records",
+            "workspace_state",
+            "workspace_tabs",
+        ] {
+            assert!(tables.iter().any(|table| table == expected), "{expected}");
+        }
+    }
+}

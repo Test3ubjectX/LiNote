@@ -300,7 +300,7 @@ export function FormattingToolbar({
         )}
       </div>
 
-      <ModeSwitch mode={mode} onChange={onModeChange} />
+      <ModeSwitch mode={mode} disabled={state === null} onChange={onModeChange} />
     </div>
   );
 }

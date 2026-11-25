@@ -2,101 +2,162 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TabBar } from './TabBar';
-import type { PlaceholderTab } from '../workspace/usePlaceholderTabs';
+import { createDocumentEditorState } from '../../editor/editorState';
+import { createEmptyDocument } from '../../editor/model/document';
+import type { WorkspaceTab } from '../workspace/useWorkspace';
 
-const TABS: PlaceholderTab[] = [
-  { id: 'one', title: 'First note', unsaved: false },
-  { id: 'two', title: 'Second note', unsaved: true },
-  { id: 'three', title: 'Third note', unsaved: false },
+function makeTab(id: string, title: string, dirty = false): WorkspaceTab {
+  const document = createEmptyDocument();
+  return {
+    id,
+    title,
+    session: {
+      state: createDocumentEditorState(document),
+      baseline: document,
+      revision: 0,
+      mode: 'rich',
+      draft: '',
+      projection: '',
+      dirty,
+      zoom: 100,
+      plainAnchor: 0,
+      plainCaret: 0,
+      scrollTop: 0,
+      viewDirty: false,
+      saveStatus: dirty ? 'unsaved' : 'saved',
+    },
+  };
+}
+
+const TABS: WorkspaceTab[] = [
+  makeTab('one', 'First note'),
+  makeTab('two', 'Second note', true),
+  makeTab('three', 'Third note'),
 ];
+
+function setup(activeId = 'one') {
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
+  const onCloseOthers = vi.fn();
+  const onCloseRight = vi.fn();
+  const onRename = vi.fn();
+  const onReorder = vi.fn();
+  const onNewTab = vi.fn();
+  render(
+    <TabBar
+      tabs={TABS}
+      activeTabId={activeId}
+      onSelect={onSelect}
+      onClose={onClose}
+      onCloseOthers={onCloseOthers}
+      onCloseRight={onCloseRight}
+      onRename={onRename}
+      onReorder={onReorder}
+      onNewTab={onNewTab}
+    />,
+  );
+  return { onSelect, onClose, onCloseOthers, onCloseRight, onRename, onReorder, onNewTab };
+}
 
 describe('TabBar', () => {
   it('renders active, inactive, unsaved, and close states', () => {
-    render(
-      <TabBar
-        tabs={TABS}
-        activeTabId="one"
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-        onNewTab={vi.fn()}
-      />,
-    );
-
+    setup();
     const first = screen.getByRole('tab', { name: 'First note' });
     const second = screen.getByRole('tab', { name: 'Second note, unsaved changes' });
-
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(second).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByLabelText('Close First note')).toBeInTheDocument();
-    expect(screen.getByLabelText('Close Second note')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument();
   });
 
-  it('selects and closes tabs through callbacks', async () => {
+  it('selects, closes, and creates tabs', async () => {
     const user = userEvent.setup();
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <TabBar
-        tabs={TABS}
-        activeTabId="one"
-        onSelect={onSelect}
-        onClose={onClose}
-        onNewTab={vi.fn()}
-      />,
-    );
+    const { onSelect, onClose, onNewTab } = setup();
 
     await user.click(screen.getByRole('tab', { name: 'Third note' }));
     expect(onSelect).toHaveBeenCalledWith('three');
 
     await user.click(screen.getByLabelText('Close Second note'));
     expect(onClose).toHaveBeenCalledWith('two');
-  });
-
-  it('adds a placeholder tab through the new-tab control', async () => {
-    const user = userEvent.setup();
-    const onNewTab = vi.fn();
-    render(
-      <TabBar
-        tabs={TABS}
-        activeTabId="one"
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-        onNewTab={onNewTab}
-      />,
-    );
 
     await user.click(screen.getByRole('button', { name: 'New tab' }));
     expect(onNewTab).toHaveBeenCalledTimes(1);
   });
 
-  it('moves selection with arrow keys', () => {
-    const onSelect = vi.fn();
-    render(
-      <TabBar
-        tabs={TABS}
-        activeTabId="one"
-        onSelect={onSelect}
-        onClose={vi.fn()}
-        onNewTab={vi.fn()}
-      />,
-    );
-
+  it('closes with middle click and keyboard arrows', () => {
+    const { onClose, onSelect } = setup();
     const first = screen.getByRole('tab', { name: 'First note' });
+
+    fireEvent(first, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    expect(onClose).toHaveBeenCalledWith('one');
+
     first.focus();
     fireEvent.keyDown(first, { key: 'ArrowRight' });
-
     expect(onSelect).toHaveBeenCalledWith('two');
     expect(screen.getByRole('tab', { name: 'Second note, unsaved changes' })).toHaveFocus();
   });
 
-  it('renders an empty tab strip with only the new-tab control', () => {
+  it('renames through double-click with Enter and Escape', async () => {
+    const user = userEvent.setup();
+    const { onRename } = setup();
+
+    await user.dblClick(screen.getByRole('tab', { name: 'Third note' }));
+    const input = screen.getByLabelText('Note title');
+    await user.clear(input);
+    await user.type(input, 'Renamed note{Enter}');
+    expect(onRename).toHaveBeenCalledWith('three', 'Renamed note');
+
+    await user.dblClick(screen.getByRole('tab', { name: 'Third note' }));
+    const cancelled = screen.getByLabelText('Note title');
+    await user.clear(cancelled);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Note title')).not.toBeInTheDocument();
+  });
+
+  it('exposes context-menu actions', async () => {
+    const user = userEvent.setup();
+    const { onCloseOthers, onCloseRight } = setup();
+
+    fireEvent.contextMenu(screen.getByTestId('tab-two'), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole('menu', { name: 'Tab actions' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Close other tabs' }));
+    expect(onCloseOthers).toHaveBeenCalledWith('two');
+
+    fireEvent.contextMenu(screen.getByTestId('tab-two'), { clientX: 20, clientY: 20 });
+    await user.click(screen.getByRole('menuitem', { name: 'Close tabs to the right' }));
+    expect(onCloseRight).toHaveBeenCalledWith('two');
+  });
+
+  it('reorders tabs by drag and drop', () => {
+    const { onReorder } = setup();
+    const dataTransfer = {
+      effectAllowed: 'none',
+      dropEffect: 'none',
+      setData: vi.fn(),
+      getData: vi.fn(),
+    };
+
+    fireEvent.dragStart(screen.getByTestId('tab-one'), { dataTransfer });
+    fireEvent.dragOver(screen.getByTestId('tab-three'), {
+      dataTransfer,
+      clientX: 10,
+    });
+    fireEvent.drop(screen.getByTestId('tab-three'), { dataTransfer });
+
+    expect(onReorder).toHaveBeenCalledWith(['two', 'three', 'one']);
+  });
+
+  it('renders only the new-tab control when no notes are open', () => {
     render(
       <TabBar
         tabs={[]}
         activeTabId={null}
         onSelect={vi.fn()}
         onClose={vi.fn()}
+        onCloseOthers={vi.fn()}
+        onCloseRight={vi.fn()}
+        onRename={vi.fn()}
+        onReorder={vi.fn()}
         onNewTab={vi.fn()}
       />,
     );

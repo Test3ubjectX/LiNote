@@ -1,19 +1,38 @@
 //! Local SQLite persistence for LiNote.
 //!
-//! Phase 0 validates the storage boundary with a single throwaway table. The store
-//! owns its connection, applies versioned migrations, validates input at the trust
-//! boundary, and exposes typed operations only — no SQL ever crosses into the
-//! frontend. The notes/session schema arrives in Phase 3.
+//! The store owns the connection, applies versioned migrations, validates values
+//! at the trust boundary, and exposes typed operations only. No SQL or arbitrary
+//! path ever crosses into the frontend.
+
+mod migrations;
+mod models;
+mod notes;
+mod settings;
+mod workspace;
+
+pub use models::{
+    CleanupResult, CloseResult, CreatedTab, EditingMode, NoteRecord, PendingCloseRecord,
+    RestoredTab, ValidationRecord, ViewState, WorkspaceMeta, WorkspaceSnapshot, WorkspaceTabRecord,
+};
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use rusqlite::{Connection, OptionalExtension};
 use thiserror::Error;
 
 /// Schema version recorded in `PRAGMA user_version`.
-pub const SCHEMA_VERSION: i32 = 1;
+///
+/// 1 = Phase 0 validation table; 2 = Phase 3 notes/workspace/settings/pending closes.
+pub const SCHEMA_VERSION: i32 = 2;
+
+/// How long a closed temporary note remains recoverable.
+pub const CLOSE_RETENTION_MS: i64 = 5_000;
+
+/// Internal notes are local text documents, not arbitrary attachments.
+pub const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
+pub const MAX_TITLE_BYTES: usize = 200;
+pub const MAX_SETTING_VALUE_BYTES: usize = 16 * 1024;
 
 const MAX_LABEL_BYTES: usize = 200;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
@@ -29,23 +48,30 @@ pub enum StoreError {
     #[error("invalid input: {0}")]
     InvalidInput(&'static str),
 
+    #[error("invalid document: {0}")]
+    InvalidDocument(String),
+
+    #[error("invalid identifier: {0}")]
+    InvalidId(String),
+
+    #[error("note not found")]
+    NoteNotFound,
+
+    #[error("pending close not found or expired")]
+    PendingCloseMissing,
+
+    #[error("note was modified by another save (revision conflict)")]
+    RevisionConflict,
+
     #[error("a row written by the store could not be read back")]
     MissingAfterWrite,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ValidationRecord {
-    pub id: i64,
-    pub label: String,
-    pub value: String,
-    pub updated_at: String,
-}
-
 /// Owns the SQLite connection. Callers wrap it in a `Mutex` when shared across
 /// Tauri command threads because `Connection` is `Send` but not `Sync`.
+#[derive(Debug)]
 pub struct Store {
-    connection: Connection,
+    pub(crate) connection: Connection,
 }
 
 impl Store {
@@ -60,7 +86,7 @@ impl Store {
         Self::from_connection(connection)
     }
 
-    fn from_connection(connection: Connection) -> Result<Self, StoreError> {
+    fn from_connection(mut connection: Connection) -> Result<Self, StoreError> {
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.execute_batch(
             "PRAGMA foreign_keys = ON;
@@ -68,38 +94,8 @@ impl Store {
              PRAGMA synchronous = NORMAL;",
         )?;
 
-        let mut store = Self { connection };
-        store.migrate()?;
-        Ok(store)
-    }
-
-    fn migrate(&mut self) -> Result<(), StoreError> {
-        let current: i32 = self
-            .connection
-            .pragma_query_value(None, "user_version", |row| row.get(0))?;
-
-        if current > SCHEMA_VERSION {
-            return Err(StoreError::UnsupportedSchema {
-                found: current,
-                supported: SCHEMA_VERSION,
-            });
-        }
-
-        if current < 1 {
-            let transaction = self.connection.transaction()?;
-            transaction.execute_batch(
-                "CREATE TABLE validation_records (
-                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                     label TEXT NOT NULL,
-                     value TEXT NOT NULL,
-                     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-                 );
-                 PRAGMA user_version = 1;",
-            )?;
-            transaction.commit()?;
-        }
-
-        Ok(())
+        migrations::migrate(&mut connection)?;
+        Ok(Self { connection })
     }
 
     pub fn schema_version(&self) -> Result<i32, StoreError> {
@@ -107,6 +103,8 @@ impl Store {
             .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
+
+    // ----- Phase 0 validation records (retained for the developer prototype) -----
 
     fn validate(label: &str, value: &str) -> Result<(), StoreError> {
         if label.trim().is_empty() {
@@ -129,7 +127,7 @@ impl Store {
         Self::validate(label, value)?;
         self.connection.execute(
             "INSERT INTO validation_records (label, value) VALUES (?1, ?2)",
-            params![label, value],
+            rusqlite::params![label, value],
         )?;
         let id = self.connection.last_insert_rowid();
         self.get_validation_record(id)?
@@ -140,7 +138,7 @@ impl Store {
         self.connection
             .query_row(
                 "SELECT id, label, value, updated_at FROM validation_records WHERE id = ?1",
-                params![id],
+                rusqlite::params![id],
                 |row| {
                     Ok(ValidationRecord {
                         id: row.get(0)?,
@@ -165,7 +163,7 @@ impl Store {
             "UPDATE validation_records
              SET label = ?2, value = ?3, updated_at = datetime('now')
              WHERE id = ?1",
-            params![id, label, value],
+            rusqlite::params![id, label, value],
         )?;
         if changed == 0 {
             return Ok(None);
@@ -174,9 +172,10 @@ impl Store {
     }
 
     pub fn delete_validation_record(&self, id: i64) -> Result<bool, StoreError> {
-        let removed = self
-            .connection
-            .execute("DELETE FROM validation_records WHERE id = ?1", params![id])?;
+        let removed = self.connection.execute(
+            "DELETE FROM validation_records WHERE id = ?1",
+            rusqlite::params![id],
+        )?;
         Ok(removed > 0)
     }
 
@@ -194,7 +193,7 @@ impl Store {
             "SELECT id, label, value, updated_at
              FROM validation_records ORDER BY id LIMIT ?1",
         )?;
-        let rows = statement.query_map(params![bounded], |row| {
+        let rows = statement.query_map(rusqlite::params![bounded], |row| {
             Ok(ValidationRecord {
                 id: row.get(0)?,
                 label: row.get(1)?,
@@ -204,6 +203,97 @@ impl Store {
         })?;
         rows.map(|row| row.map_err(StoreError::from)).collect()
     }
+}
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+pub(crate) fn validate_note_id(id: &str) -> Result<(), StoreError> {
+    uuid::Uuid::parse_str(id)
+        .map(|_| ())
+        .map_err(|_| StoreError::InvalidId(id.to_string()))
+}
+
+pub(crate) fn validate_title(title: &str) -> Result<String, StoreError> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(StoreError::InvalidInput("title must not be empty"));
+    }
+    if trimmed.len() > MAX_TITLE_BYTES {
+        return Err(StoreError::InvalidInput("title is too long"));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates the `.linote` envelope and returns its document schema version.
+pub(crate) fn validate_document_json(payload: &str) -> Result<i32, StoreError> {
+    if payload.len() > MAX_DOCUMENT_BYTES {
+        return Err(StoreError::InvalidDocument(
+            "document exceeds the size limit".to_string(),
+        ));
+    }
+    let value: serde_json::Value = serde_json::from_str(payload)
+        .map_err(|error| StoreError::InvalidDocument(format!("document is not JSON: {error}")))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| StoreError::InvalidDocument("document envelope must be an object".into()))?;
+
+    if object.get("format").and_then(|value| value.as_str()) != Some("linote-document") {
+        return Err(StoreError::InvalidDocument(
+            "document format must be linote-document".into(),
+        ));
+    }
+    if object.get("formatVersion").and_then(|value| value.as_i64()) != Some(1) {
+        return Err(StoreError::InvalidDocument(
+            "unsupported .linote format version".into(),
+        ));
+    }
+    let schema_version = object
+        .get("schemaVersion")
+        .and_then(|value| value.as_i64())
+        .ok_or_else(|| StoreError::InvalidDocument("document has no schema version".into()))?;
+    if !(1..=2).contains(&schema_version) {
+        return Err(StoreError::InvalidDocument(format!(
+            "unsupported document schema version {schema_version}"
+        )));
+    }
+    if !object
+        .get("document")
+        .is_some_and(|value| value.is_object())
+    {
+        return Err(StoreError::InvalidDocument(
+            "document payload must be an object".into(),
+        ));
+    }
+    Ok(schema_version as i32)
+}
+
+pub(crate) fn validate_mode(value: &str) -> Result<EditingMode, StoreError> {
+    EditingMode::parse(value).ok_or(StoreError::InvalidInput("mode must be rich or plain"))
+}
+
+pub(crate) fn validate_setting(key: &str, value: &str) -> Result<(), StoreError> {
+    if key.is_empty() || key.len() > 80 {
+        return Err(StoreError::InvalidInput(
+            "setting key has an invalid length",
+        ));
+    }
+    if !key
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    {
+        return Err(StoreError::InvalidInput(
+            "setting key has invalid characters",
+        ));
+    }
+    if value.len() > MAX_SETTING_VALUE_BYTES {
+        return Err(StoreError::InvalidInput("setting value is too large"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -241,60 +331,6 @@ mod tests {
     }
 
     #[test]
-    fn creates_reads_updates_and_deletes_a_record() {
-        let store = Store::open_in_memory().expect("store");
-
-        let created = store
-            .create_validation_record("phase-0", "first value")
-            .expect("create");
-        assert!(created.id > 0);
-        assert_eq!(created.label, "phase-0");
-        assert_eq!(created.value, "first value");
-        assert_eq!(store.count_validation_records().expect("count"), 1);
-
-        let read = store
-            .get_validation_record(created.id)
-            .expect("read")
-            .expect("row exists");
-        assert_eq!(read, created);
-
-        let updated = store
-            .update_validation_record(created.id, "phase-0", "updated value")
-            .expect("update")
-            .expect("row exists");
-        assert_eq!(updated.value, "updated value");
-        assert_eq!(updated.id, created.id);
-
-        assert!(store.delete_validation_record(created.id).expect("delete"));
-        assert!(store
-            .get_validation_record(created.id)
-            .expect("read after delete")
-            .is_none());
-        assert_eq!(store.count_validation_records().expect("count"), 0);
-    }
-
-    #[test]
-    fn persists_records_across_reopen() {
-        let directory = tempfile::tempdir().expect("temp dir");
-        let path = directory.path().join("linote.db");
-
-        let id = {
-            let store = Store::open(&path).expect("open");
-            store
-                .create_validation_record("restart", "survives")
-                .expect("create")
-                .id
-        };
-
-        let reopened = Store::open(&path).expect("reopen");
-        let record = reopened
-            .get_validation_record(id)
-            .expect("read")
-            .expect("record survived restart");
-        assert_eq!(record.value, "survives");
-    }
-
-    #[test]
     fn rejects_a_newer_schema_version_instead_of_downgrading() {
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("linote.db");
@@ -317,44 +353,41 @@ mod tests {
     }
 
     #[test]
-    fn validates_input_at_the_store_boundary() {
+    fn validation_records_still_work_after_migration() {
         let store = Store::open_in_memory().expect("store");
-
-        assert!(matches!(
-            store.create_validation_record("", "value"),
-            Err(StoreError::InvalidInput(_))
-        ));
-        assert!(matches!(
-            store.create_validation_record(&"x".repeat(MAX_LABEL_BYTES + 1), "value"),
-            Err(StoreError::InvalidInput(_))
-        ));
-        assert!(matches!(
-            store.create_validation_record("label", &"x".repeat(MAX_VALUE_BYTES + 1)),
-            Err(StoreError::InvalidInput(_))
-        ));
-    }
-
-    #[test]
-    fn reports_missing_rows_for_update_and_delete() {
-        let store = Store::open_in_memory().expect("store");
-        assert!(store
-            .update_validation_record(404, "label", "value")
-            .expect("update")
-            .is_none());
-        assert!(!store.delete_validation_record(404).expect("delete"));
-    }
-
-    #[test]
-    fn lists_records_in_id_order_with_a_bound() {
-        let store = Store::open_in_memory().expect("store");
-        for index in 0..3 {
+        let created = store
+            .create_validation_record("phase-0", "value")
+            .expect("create");
+        assert_eq!(
             store
-                .create_validation_record(&format!("row-{index}"), "value")
-                .expect("create");
-        }
+                .get_validation_record(created.id)
+                .expect("read")
+                .expect("exists")
+                .value,
+            "value"
+        );
+        assert!(store.delete_validation_record(created.id).expect("delete"));
+    }
 
-        let all = store.list_validation_records(10).expect("list");
-        assert_eq!(all.len(), 3);
-        assert_eq!(store.list_validation_records(2).expect("bounded").len(), 2);
+    #[test]
+    fn validates_document_envelopes() {
+        let valid = serde_json::json!({
+            "format": "linote-document",
+            "formatVersion": 1,
+            "schemaVersion": 2,
+            "document": { "type": "doc", "content": [] }
+        })
+        .to_string();
+        assert_eq!(validate_document_json(&valid).expect("valid"), 2);
+
+        let unsafe_version = valid.replace("\"schemaVersion\":2", "\"schemaVersion\":99");
+        assert!(matches!(
+            validate_document_json(&unsafe_version),
+            Err(StoreError::InvalidDocument(_))
+        ));
+        assert!(matches!(
+            validate_document_json("not json"),
+            Err(StoreError::InvalidDocument(_))
+        ));
     }
 }

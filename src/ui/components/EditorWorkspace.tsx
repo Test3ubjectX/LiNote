@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { FileText } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import type { EditorState } from 'prosemirror-state';
@@ -8,24 +9,40 @@ import type { EditorSession, WorkspaceTab } from '../workspace/useWorkspace';
 interface EditorWorkspaceProps {
   readonly tab: WorkspaceTab | null;
   readonly session: EditorSession | null;
+  readonly loading: boolean;
   readonly onNewTab: () => void;
   readonly onStateChange: (state: EditorState, documentChanged: boolean) => void;
   readonly onViewReady: (view: EditorView | null) => void;
   readonly onDraftChange: (value: string) => void;
   readonly onPlainSelectionChange: (anchor: number, head: number) => void;
+  readonly onScrollTopChange: (offset: number) => void;
   readonly error: string | null;
+  readonly onDismissError: () => void;
 }
 
 export function EditorWorkspace({
   tab,
   session,
+  loading,
   onNewTab,
   onStateChange,
   onViewReady,
   onDraftChange,
   onPlainSelectionChange,
+  onScrollTopChange,
   error,
+  onDismissError,
 }: EditorWorkspaceProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    element.scrollTop = session?.scrollTop ?? 0;
+    // Restore only at tab/mode boundaries; live scrolling is reported upward.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab?.id, session?.mode]);
+
   return (
     <main
       id="editor-panel"
@@ -35,17 +52,29 @@ export function EditorWorkspace({
       tabIndex={-1}
       data-testid="editor-workspace"
     >
-      <div className="editor-scroll">
-        {tab && session ? (
+      <div
+        className="editor-scroll"
+        ref={scrollRef}
+        onScroll={(event) => onScrollTopChange(event.currentTarget.scrollTop)}
+      >
+        {loading ? (
+          <div className="editor-no-notes">
+            <FileText size={26} aria-hidden="true" />
+            <p className="editor-placeholder-title">Loading notes…</p>
+          </div>
+        ) : tab && session ? (
           <div
             className="editor-surface"
             data-mode={session.mode}
             style={{ ['--editor-zoom' as string]: String(session.zoom / 100) }}
           >
             {error && (
-              <p className="editor-error" role="alert">
-                {error}
-              </p>
+              <div className="editor-error" role="alert">
+                <span>{error}</span>
+                <button type="button" className="editor-error-dismiss" onClick={onDismissError}>
+                  Dismiss
+                </button>
+              </div>
             )}
             <div className="editor-pane" hidden={session.mode !== 'rich'}>
               <RichTextEditor
@@ -71,6 +100,9 @@ export function EditorWorkspace({
           <div className="editor-no-notes">
             <FileText size={26} aria-hidden="true" />
             <p className="editor-placeholder-title">No notes open</p>
+            <p className="editor-placeholder-hint">
+              Use + or File → New tab to start a note. Notes are saved automatically.
+            </p>
             <button type="button" className="button-secondary" onClick={onNewTab}>
               New tab
             </button>

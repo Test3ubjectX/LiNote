@@ -1,7 +1,21 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+async function createTab(page: Page) {
+  const bar = page.getByTestId('tab-bar');
+  await bar.getByRole('button', { name: 'New tab' }).click();
+  await expect(page.getByRole('tab', { name: 'Untitled note' }).last()).toBeVisible();
+}
+
+async function waitForSaved(page: Page) {
+  const status = page.getByTestId('status-bar');
+  await expect(status).toContainText('Unsaved changes');
+  await expect(status).toContainText('Saved');
+}
 
 test('loads the application shell with all major regions in order', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
 
   await expect(page.getByTestId('tab-bar')).toBeVisible();
   await expect(page.getByTestId('menu-bar')).toBeVisible();
@@ -60,10 +74,11 @@ test('changes theme and accent, and restores them after reload', async ({ page }
 test('remains usable in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/');
+  await createTab(page);
 
   await expect(page.getByTestId('editor-workspace')).toBeVisible();
   await expect(page.getByTestId('status-bar')).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Meeting notes' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Untitled note' })).toBeVisible();
 
   const layout = await page.evaluate(() => ({
     pageWidth: document.documentElement.scrollWidth,
@@ -79,6 +94,7 @@ test('remains usable in a narrow window', async ({ page }) => {
 
 test('edits, formats, and round-trips through plain-text mode', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   const status = page.getByTestId('status-bar');
 
@@ -117,6 +133,7 @@ test('edits, formats, and round-trips through plain-text mode', async ({ page })
 
 test('applies headings, lists, and inline marks from the toolbar', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -144,6 +161,7 @@ test('applies headings, lists, and inline marks from the toolbar', async ({ page
 
 test('opens the link dialog, rejects unsafe schemes, and applies a safe link', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -167,23 +185,28 @@ test('opens the link dialog, rejects unsafe schemes, and applies a safe link', a
   await expect(page.locator('.ProseMirror a')).toHaveAttribute('href', 'https://example.com/');
 });
 
-test('keeps independent in-memory documents per tab', async ({ page }) => {
+test('keeps independent documents per tab', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
-
   await editor.click();
   await page.keyboard.type('First tab');
-  await page.getByRole('tab', { name: 'Ideas for later' }).click();
+
+  await createTab(page);
   await page.keyboard.type('Second tab');
   await expect(editor).toHaveText('Second tab');
 
-  await page.getByRole('tab', { name: /^Meeting notes/ }).click();
+  await page
+    .getByRole('tab', { name: /^Untitled note/ })
+    .first()
+    .click();
   await expect(editor).toHaveText('First tab');
   await expect(page.getByTestId('status-bar')).toContainText('Words 2');
 });
 
 test('enables menu undo for rich editing and disables it in plain mode', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
   await editor.click();
   await page.keyboard.type('menu undo');
@@ -201,6 +224,7 @@ test('enables menu undo for rich editing and disables it in plain mode', async (
 
 test('supports list keyboard shortcuts', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const editor = page.getByRole('textbox', { name: 'Document editor' });
 
   await editor.click();
@@ -216,6 +240,7 @@ test('supports list keyboard shortcuts', async ({ page }) => {
 
 test('changes editor zoom from the View menu', async ({ page }) => {
   await page.goto('/');
+  await createTab(page);
   const status = page.getByTestId('status-bar');
 
   await page.getByRole('menuitem', { name: 'View' }).click();
@@ -227,13 +252,106 @@ test('changes editor zoom from the View menu', async ({ page }) => {
   await expect(status).toContainText('100%');
 });
 
+test('persists note content and restores the workspace after reload', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('Persisted note content');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Control+B');
+  await waitForSaved(page);
+
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Untitled note' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Document editor' })).toHaveText(
+    'Persisted note content',
+  );
+  await expect(page.locator('.ProseMirror strong')).toHaveText('Persisted note content');
+  await expect(page.getByTestId('status-bar')).toContainText('Saved');
+});
+
+test('renames notes, reorders tabs, and restores the order', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  await createTab(page);
+
+  const tabs = page.getByRole('tab', { name: /^Untitled note/ });
+  await tabs.nth(0).dblclick();
+  await page.getByLabel('Note title').fill('Alpha');
+  await page.getByLabel('Note title').press('Enter');
+  await expect(page.getByRole('tab', { name: 'Alpha' })).toBeVisible();
+
+  await page.getByRole('tab', { name: /^Untitled note/ }).dblclick();
+  await page.getByLabel('Note title').fill('Beta');
+  await page.getByLabel('Note title').press('Enter');
+  await expect(page.getByRole('tab', { name: 'Beta' })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Alpha' }).dragTo(page.getByRole('tab', { name: 'Beta' }), {
+    targetPosition: { x: 150, y: 12 },
+  });
+  await expect(page.locator('.tab-title')).toHaveText(['Beta', 'Alpha']);
+
+  await page.reload();
+  await expect(page.locator('.tab-title')).toHaveText(['Beta', 'Alpha']);
+  await expect(page.getByRole('tab', { name: 'Beta' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('moves tabs with the keyboard alternative', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  await createTab(page);
+
+  await page.keyboard.press('Control+Shift+PageUp');
+  await expect(page.locator('.tab-title')).toHaveText(['Untitled note', 'Untitled note']);
+  await expect(page.getByRole('tab', { name: /^Untitled note/ }).first()).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('closes with middle click and restores content through Undo', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  const editor = page.getByRole('textbox', { name: 'Document editor' });
+  await editor.click();
+  await page.keyboard.type('Recoverable text');
+  await waitForSaved(page);
+
+  await page.getByRole('tab', { name: 'Untitled note' }).click({ button: 'middle' });
+  await expect(page.getByText(/Closed “Untitled note”/)).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Untitled note/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('tab', { name: /^Untitled note/ })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Document editor' })).toHaveText(
+    'Recoverable text',
+  );
+});
+
+test('restores the plain editing mode after reload', async ({ page }) => {
+  await page.goto('/');
+  await createTab(page);
+  await page.getByRole('button', { name: 'Plain' }).click();
+  const plain = page.getByRole('textbox', { name: 'Plain-text editor' });
+  await plain.fill('Plain persisted mode');
+  await waitForSaved(page);
+
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Plain-text editor' })).toHaveValue(
+    'Plain persisted mode',
+  );
+  await expect(page.getByTestId('status-bar')).toContainText('Plain text');
+});
+
 test('handles tab overflow without widening the window', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/');
 
   for (let index = 0; index < 8; index += 1) {
-    await page.getByRole('button', { name: 'New tab' }).click();
+    await page.getByTestId('tab-bar').getByRole('button', { name: 'New tab' }).click();
   }
+  await expect(page.getByRole('tab')).toHaveCount(8);
 
   const layout = await page.evaluate(() => {
     const strip = document.querySelector('.tab-strip') as HTMLElement;

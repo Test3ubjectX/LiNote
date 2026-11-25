@@ -14,6 +14,7 @@ const appInfo: AppInfo = {
   schemaVersion: 1,
   databasePath: '/tmp/linote.db',
   backend: 'rust',
+  closeRetentionMs: 5000,
 };
 
 const record: ValidationRecord = {
@@ -42,6 +43,46 @@ describe('backend command wrapper', () => {
     expect(invokeMock).toHaveBeenCalledWith('create_validation_record', {
       label: 'check',
       value: 'first value',
+    });
+  });
+
+  it('maps the typed note/workspace command payloads', async () => {
+    invokeMock.mockResolvedValueOnce(record);
+
+    await backend.saveNote('note-1', 3, '{"format":"linote-document"}', 'plain', {
+      cursorAnchor: 4,
+      cursorHead: 6,
+      scrollTop: 20,
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('save_note', {
+      request: {
+        noteId: 'note-1',
+        expectedRevision: 3,
+        documentJson: '{"format":"linote-document"}',
+        mode: 'plain',
+        cursorAnchor: 4,
+        cursorHead: 6,
+        scrollTop: 20,
+      },
+    });
+  });
+
+  it('uses the dedicated workspace and settings commands', async () => {
+    invokeMock.mockResolvedValueOnce({
+      activeNoteId: null,
+      tabs: [],
+      pendingCloses: [],
+      closeRetentionMs: 5000,
+    });
+    await expect(backend.loadWorkspace()).resolves.toMatchObject({ closeRetentionMs: 5000 });
+    expect(invokeMock).toHaveBeenLastCalledWith('workspace_load');
+
+    invokeMock.mockResolvedValueOnce(undefined);
+    await backend.saveSetting('appearance', '{}');
+    expect(invokeMock).toHaveBeenLastCalledWith('save_setting', {
+      key: 'appearance',
+      value: '{}',
     });
   });
 

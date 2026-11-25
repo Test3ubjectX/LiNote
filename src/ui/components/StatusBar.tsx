@@ -1,4 +1,5 @@
 import type { DocumentStatistics } from '../../editor/statistics';
+import type { SaveStatus } from '../workspace/workspaceController';
 import type { EditingMode } from '../workspace/useWorkspace';
 
 interface StatusBarProps {
@@ -6,12 +7,34 @@ interface StatusBarProps {
   readonly mode: EditingMode;
   readonly statistics: DocumentStatistics;
   readonly zoom: number;
-  readonly dirty: boolean;
+  readonly saveStatus: SaveStatus;
+  readonly saveError?: string;
 }
 
-export function StatusBar({ hasNote, mode, statistics, zoom, dirty }: StatusBarProps) {
-  const saveState = !hasNote ? 'No note open' : dirty ? 'Unsaved changes' : 'Temporary note';
-  const saveTone = !hasNote ? 'neutral' : dirty ? 'warning' : 'neutral';
+const SAVE_LABEL: Record<SaveStatus, string> = {
+  saved: 'Saved',
+  saving: 'Saving…',
+  unsaved: 'Unsaved changes',
+  error: 'Save failed',
+};
+
+const SAVE_TONE: Record<SaveStatus, 'neutral' | 'warning' | 'success' | 'error'> = {
+  saved: 'success',
+  saving: 'neutral',
+  unsaved: 'warning',
+  error: 'error',
+};
+
+export function StatusBar({
+  hasNote,
+  mode,
+  statistics,
+  zoom,
+  saveStatus,
+  saveError,
+}: StatusBarProps) {
+  const state = hasNote ? SAVE_LABEL[saveStatus] : 'No note open';
+  const tone = hasNote ? SAVE_TONE[saveStatus] : 'neutral';
 
   return (
     <footer className="status-bar" data-testid="status-bar" aria-label="Document status">
@@ -28,9 +51,14 @@ export function StatusBar({ hasNote, mode, statistics, zoom, dirty }: StatusBarP
       <div className="status-group status-group-end">
         <span className="status-item">UTF-8</span>
         <span className="status-item">{zoom}%</span>
-        <span className="status-item status-save" data-tone={saveTone} aria-live="polite">
+        <span
+          className="status-item status-save"
+          data-tone={tone}
+          aria-live="polite"
+          title={saveError}
+        >
           <span className="status-dot" aria-hidden="true" />
-          {saveState}
+          {state}
         </span>
       </div>
     </footer>

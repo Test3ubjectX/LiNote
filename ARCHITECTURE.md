@@ -2,7 +2,7 @@
 
 ## Status and intent
 
-Phase 0 validated the foundation; Phase 1 built the design system and shell; Phase 2 turns the editor placeholder into the production rich/plain editing engine. Document persistence, session restoration, file operations, and full tab lifecycle remain Phase 3–4 work. Decisions and their status live in [DECISIONS.md](DECISIONS.md).
+Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 makes the workspace persistent: temporary notes, tab order, active tab, editor view state, settings, and short-lived close/Undo records are stored in SQLite. External file operations remain Phase 4.
 
 ## System shape
 
@@ -11,210 +11,230 @@ React root (src/main.tsx, src/Root.tsx)
   ├─ #/prototype (lazy) ── Phase 0 validation harness
   └─ Application shell (src/ui)
        ├─ ThemeProvider / appearance settings service
-       ├─ TabBar / MenuBar / FormattingToolbar / StatusBar
-       ├─ EditorWorkspace
-       │    ├─ RichTextEditor → ProseMirror EditorView + EditorState
-       │    └─ PlainTextEditor → textarea over a plain projection
-       └─ useWorkspace (per-tab in-memory EditorSession)
-            └─ typed backend wrapper → Tauri → linote-store → linote.db
+       ├─ TabBar / MenuBar / FormattingToolbar / StatusBar / UndoToast
+       ├─ EditorWorkspace (ProseMirror or plain textarea)
+       └─ WorkspaceController (persistent session + autosave)
+            ├─ WorkspaceRepository interface
+            │    ├─ Tauri repository → typed commands → linote-store → SQLite
+            │    └─ Preview repository → localStorage (browser/E2E fallback only)
+            ├─ ProseMirror EditorState per tab
+            ├─ debounced save + flush queue
+            └─ close retention / Undo + recovery
 
 Editor core (src/editor)
-  ├─ model/schema.ts       ProseMirror schema v2
-  ├─ model/document.ts     flatten/projection/reconciliation/.linote codec
-  ├─ model/{alignment,links,textStyle}.ts
-  ├─ commands.ts           formatting, lists, alignment, links
-  ├─ editorState.ts        history, keymaps, placeholder plugin
-  ├─ statistics.ts         line/column, words, characters
-  └─ view/                 EditorView adapter, plain editor, link dialog
+  ├─ schema v2, projection/reconciliation, .linote codec
+  ├─ commands, history/keymap/placeholder
+  ├─ statistics
+  └─ view adapters + link dialog
 ```
 
-The frontend owns rendering, editing state, and the canonical document model. Rust owns the database, app-data directory, and future filesystem/platform integration. There is one canonical document; the rich view and plain projection are interfaces to it, not separate stores.
+## Persistence architecture
 
-## Application shell integration
+### Database location and access
 
-- **`useWorkspace`** is Phase 2's temporary session store. Each placeholder tab owns an `EditorSession`:
-  - `state`: ProseMirror `EditorState` (canonical document, selection, history).
-  - `baseline`: document used to compute the editor-dirty state.
-  - `mode`: `rich` or `plain` (view state, never serialized).
-  - `draft`/`projection`/`plainCaret`: plain-mode projection, original projection, and caret.
-  - `dirty` and `zoom`.
-- Tabs and sessions live in memory only. Adding/closing/switching preserves content within the running process; nothing is saved, restored, or synchronized to SQLite. This is explicitly not Phase 3 tab lifecycle work.
-- **`ApplicationShell`** wires the session to the toolbar, menus, status bar, link dialog, zoom shortcuts, and focus. It does not own document JSON.
-- **`RichTextEditor`** mounts one `EditorView` and forwards transactions to `useWorkspace`. The view is kept mounted while plain mode is active (hidden) so rich selection/history survive mode switches.
-- **`PlainTextEditor`** is a real textarea editing the projection. Its changes remain a draft until the user switches back to rich mode.
-- **`FormattingToolbar`** derives every active state from the current `EditorState` and dispatches ProseMirror commands/transactions. It is disabled in plain mode; the mode switch remains available.
-- **`MenuBar`** enables only actions that exist: New tab, Appearance, Undo/Redo when rich history is available, and View zoom. Other commands stay visibly disabled.
-- **`StatusBar`** receives calculated statistics, mode, zoom, and dirty state. It never claims content was saved; a clean note is a “Temporary note”.
+- SQLite file: `<Tauri app-data dir>/linote.db`, normally `~/.local/share/dev.linote.app/linote.db`.
+- Directory mode `0700`; database and WAL/SHM files mode `0600` on Unix.
+- Only the Rust backend opens the database. The frontend calls typed commands; no SQL or filesystem path crosses the IPC boundary.
+- WAL, foreign keys, a five-second busy timeout, and normal synchronous mode are enabled.
 
-## Editor technology: raw ProseMirror
+### Schema (version 2)
 
-The production editor uses ProseMirror directly (`prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list`) rather than Tiptap (D-025).
+Migration 1 is the Phase 0 `validation_records` table. Migration 2 adds the Phase 3 tables. `PRAGMA user_version` tracks the version; a newer database is rejected instead of downgraded.
 
-Reasons:
+```sql
+notes (
+  id TEXT PRIMARY KEY,                 -- UUID generated in Rust
+  title TEXT NOT NULL,
+  document_json TEXT NOT NULL,          -- full versioned .linote JSON envelope
+  document_schema_version INTEGER NOT NULL,
+  mode TEXT NOT NULL CHECK (rich|plain),
+  revision INTEGER NOT NULL,            -- optimistic concurrency token
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  last_accessed_at_ms INTEGER NOT NULL,
+  is_temporary INTEGER NOT NULL
+)
 
-- the validated custom schema is already the canonical source of truth; Tiptap's extension defaults use different node names and would require a translation layer or a schema rewrite;
-- the plain-text reconciliation engine is coupled to the exact schema and needs direct control over marks/blocks;
-- toolbar commands, selection state, and link validation are small and explicit with ProseMirror commands;
-- fewer dependency and version-compatibility surfaces;
-- the React adapter is a small mount/sync component (about 100 lines).
+workspace_tabs (
+  note_id TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,            -- authoritative tab order
+  cursor_anchor INTEGER NOT NULL,
+  cursor_head INTEGER NOT NULL,
+  scroll_top REAL NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+)
 
-Tiptap's convenience benefits are real but would be offset by custom-extension work for this schema. The trade-off is more explicit command and view code in LiNote. Revisit only if the editor UI grows substantially.
+workspace_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  active_note_id TEXT REFERENCES notes(id) ON DELETE SET NULL,
+  updated_at_ms INTEGER NOT NULL
+)
 
-## Canonical document model (schema version 2)
+pending_closes (
+  id TEXT PRIMARY KEY,                  -- UUID of the retention record
+  note_id TEXT UNIQUE REFERENCES notes(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,            -- original tab position
+  cursor_anchor/head, scroll_top,
+  closed_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL
+)
 
-The document is a ProseMirror tree. Phase 2 supports:
+settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+)
+```
 
-- **Blocks:** paragraphs, headings 1–3, flat bullet lists, flat ordered lists. Paragraphs and headings carry an `align` attribute (`left`, `center`, `right`); list-item paragraphs do too.
-- **Marks:** bold, italic, underline, strikethrough, link (`href`), text colour, highlight colour, font family (`sans`/`serif`/`mono`), font size (`10px`–`72px`).
-- **Not supported:** nested lists, blockquotes, tables, images, attachments, hard breaks, and arbitrary HTML. These are not added merely because ProseMirror could support them.
+Indexes cover note modification time, tab order, and pending-close expiry. List positions are rewritten contiguously after close/repair; active-tab references are repaired on load.
 
-Attribute validation rejects unsupported alignment, heading levels, colours, font sizes, font families, and unsafe links. Plain text may not contain literal newlines in the schema; one text block is one projection line.
+### Migrations
 
-### Identity and metadata
+- Each migration runs in its own transaction and updates `user_version` inside that transaction.
+- A failed migration rolls back completely; tests cover a conflicting table leaving version 1 intact.
+- Phase 0 databases migrate in place with their validation rows intact.
+- Fresh databases run both migrations; reopening an already migrated database is a no-op.
 
-The `.linote` envelope is versioned:
+### Repository boundaries
 
-- `format: "linote-document"`, `formatVersion: 1`;
-- `schemaVersion: 2` for new documents;
-- version 1 documents still load with schema defaults for the added alignment/attributes;
-- unknown future versions are rejected.
+`linote-store` exposes typed operations rather than SQL:
 
-No document ID, creation timestamp, or title is stored yet. Those belong to the Phase 3 persistence model and should not be invented before then. Editor mode, dirty state, zoom, selection, and history are session/view state, not document metadata.
+- notes: `get_note`, `create_note_tab`, `save_note`, `rename_note`, `list_temporary_notes`
+- workspace: `load_workspace`, `set_active_tab`, `save_tab_view`, `reorder_tabs`, `close_tabs`, `undo_close`, `cleanup_expired_closes`, `repair_workspace`
+- settings: `load_settings`, `get_setting`, `save_setting`
 
-### Serialization and validation
+The Tauri layer maps these to camelCase commands. The frontend's `WorkspaceRepository` interface is the only persistence API used by the controller. A localStorage preview implementation mirrors the semantics for browser preview/Playwright and is not used by the native application.
 
-`serializeDocument` produces deterministic JSON. `parseDocument`:
+## State ownership
 
-- validates the envelope and supported schema versions;
-- parses through the ProseMirror schema, rejecting unknown nodes/marks/attributes;
-- runs `assertDocumentSafe` for link schemes, colours, font attributes, alignment, and heading levels;
-- rejects malformed structures with `DocumentFormatError` rather than partially loading.
+| State | Owner |
+|---|---|
+| Canonical document | ProseMirror `EditorState` per tab in `WorkspaceController`; SQLite after a confirmed save |
+| Editor transaction/history | `EditorState` per tab |
+| Tab order / active tab | Controller; SQLite is authoritative after each operation |
+| Editing mode | Controller session; persisted on `notes.mode` |
+| Cursor/selection/scroll | Controller session; persisted in `workspace_tabs` |
+| Dirty/save status | Controller session (`saved`, `saving`, `unsaved`, `error`) |
+| Pending autosaves | Controller debounce timers + per-note promise chain |
+| Close retention / Undo stack | SQLite `pending_closes` + controller toast state |
+| Appearance | `appearanceService`; SQLite `settings.appearance` with local mirror |
 
-The `.linote` format is the only canonical representation; no editor-specific format is introduced.
+The frontend may display unsaved in-memory state, but the UI only reports **Saved** after the repository promise resolves. SQLite is the durable authority.
 
-## Rich-text editing flow
+## Notes persistence
 
-1. `useWorkspace` creates `EditorState` with history, keymaps, list behaviour, and a placeholder decoration.
-2. `RichTextEditor` mounts an `EditorView` once and applies external state changes (tab/mode switch) with `view.updateState`.
-3. User input produces a transaction; the view applies it, updates itself, and reports `(state, documentChanged)` upward.
-4. `useWorkspace` stores the new state, recalculates dirty state against the baseline, and re-renders the toolbar/status.
-5. Undo/redo updates the same state and never touches the persistent layer (there is none yet).
+- New notes store a canonical `.linote` envelope built with `serializeDocument` (format version 1, document schema version 2). HTML and plain-text projections are never authoritative.
+- `create_note_tab` generates a UUID and inserts the note, appends a tab at the next position, and sets it active in one transaction.
+- `save_note` validates the envelope size/JSON (`format`, `formatVersion`, supported schema versions, object payload), validates mode, and updates content/mode/view state in one transaction.
+- Saves are revision-checked: `WHERE id = ? AND revision = ?`; a stale write returns `RevisionConflict` instead of overwriting newer content. The revision is returned and used by the next save.
+- Renaming validates a trimmed 1–200 byte title, preserves the document, increments the revision, and updates the timestamp.
+- Notes are always temporary/internal in Phase 3 (`is_temporary = 1`); external-file notes are Phase 4.
 
-Keyboard bindings: Ctrl+B/I/U, Ctrl+Shift+X (strike), Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y, Ctrl+A, Ctrl+Shift+7/8 for ordered/bulleted lists, Enter to split list items, plus ProseMirror/base text navigation. Ctrl+K, Ctrl+=/−/0 are handled at the shell level because they open UI or change zoom. Shift+Enter is not supported because the schema has no hard-break node; Enter creates a new block.
+## Workspace restoration
 
-## Plain-text editing flow
+`workspace_load` (and the preview equivalent):
 
-### Projection
+1. expires stale pending-close records;
+2. repairs an active note that is not open;
+3. reads tabs joined with notes ordered by `position`, plus the active ID and pending closes.
 
-- Each leaf text block becomes one line; blocks are joined by `\n`.
-- Inline marks are not rendered as syntax or HTML; list markers are omitted.
-- Projection is read-only and never mutates the canonical document.
+The frontend then:
 
-### Reconciliation
+1. parses every canonical document with the schema-validating `parseDocument`;
+2. restores mode, plain draft/projection, selection/caret, and scroll per tab;
+3. drops tabs whose document cannot be parsed, reports a recovery warning, and calls `repair_workspace` to remove only those workspace references (the note row is retained);
+4. restores the active tab and tab order exactly; it never sorts alphabetically or by modification time;
+5. shows the normal empty state if there are no valid tabs.
 
-Edits are reconciled only when switching back to rich mode, not per keystroke or per render. `applyPlainTextEdit(document, editedText)` rebuilds a new document:
+Corrupt positions fall back deterministically to the document start. An unreadable database leaves the shell in a visible load-error state rather than crashing.
 
-1. **Line anchors** copy byte-identical lines exactly, including marks, alignment, and block style.
-2. **Token anchors** inside changed regions anchor unchanged whitespace/word/punctuation tokens.
-3. **Character alignment** runs only between anchors; unchanged characters keep marks and source block. LCS work is capped (250,000 sequence cells, 1,000,000 character cells).
-4. **Inserted characters** inherit the nearest preceding marks in the line, else the nearest following, else none.
-5. **Block style** comes from the line's first surviving character. New lines are left-aligned paragraphs; splitting duplicates the style; merging keeps the first style; alignment travels with the descriptor.
-6. **Self-check** requires the rebuilt document to project back to exactly the edited text.
+## Autosave and flush
 
-Mode switching with no edits returns an equal document, creates no undo entry, and performs no reconciliation transaction.
+- Debounce: **500 ms** after the last editing transaction (`AUTOSAVE_DEBOUNCE_MS`). View-only changes use a 1 s debounce.
+- Only document-changing transactions mark a note dirty; selection/scroll changes schedule view-state persistence.
+- One save chain per note serializes commits; newer edits made during an in-flight save remain dirty and schedule another save after the first completes.
+- Document saves include the current cursor/selection/scroll, so content and view state commit together.
+- `flushAll` is used on tab switch, close, mode switch, and shutdown. Locking/invalid operations do not auto-create notes.
+- The UI status is exactly `saved`, `saving`, `unsaved`, or `error`; failure messages retain the note as unsaved and do not claim success.
 
-### Caret mapping
+### Plain-mode drafts
 
-- The projection stores line/column in Unicode code points.
-- Rich → plain: selection anchor and head are mapped from ProseMirror positions to projection offsets, and set as the textarea range (direction preserved when reported).
-- Plain → rich: the textarea range maps back to an anchor/head pair in the reconciled document, preserving a non-collapsed selection where the text still exists.
-- Scroll position is not stored explicitly; focusing/mapping the caret makes the editor reveal it. Soft-wrapped visual rows are not represented in line/column.
+The single flush path reconciles a pending plain draft before writing:
 
-### Limitations
+1. `applyPlainTextEdit` rebuilds the canonical document;
+2. the rebuilt document is validated by the normal schema/projection self-check;
+3. the document state and projection baseline update;
+4. `save_note` persists the richer canonical document;
+5. only a successful commit clears dirty/sets Saved.
 
-- Completely rewritten lines lose old inline marks and become left-aligned paragraphs.
-- Inserted lines are paragraphs; inserting one between list items splits the list.
-- Formatting on deleted characters cannot be recovered; only surviving associations can.
-- Mode switching does not attempt to reconcile while typing in plain mode; if the app terminates with an unapplied draft, the draft is lost (there is no persistence in Phase 2).
-- The plain-textarea undo stack is the browser's; rich history and plain undo are not a single stack.
-- Undo after reconciliation reverts the document but does not automatically return to plain mode.
-- Ambiguous whitespace still follows the anchored-token rule rather than a cursor history.
+Autosave reconciliation uses `addToHistory: false` (so background saves do not fill undo history); an explicit mode switch reconciles as a normal undoable step. A draft cannot be lost simply because the 500 ms debounce had not elapsed before a tab switch/close: those paths flush first and abort the operation if the save fails.
 
-### Mode switching vs external formats
+## Tab lifecycle and close retention
 
-- **Mode switch:** canonical rich document retained; projection edits reconciled back.
-- **`.linote`:** versioned JSON for supported rich structures.
-- **TXT export:** plain text; formatting lost.
-- **Markdown export:** defined subset; unsupported marks/nodes cannot be represented.
+- **New tab:** repository transaction creates an empty note, appends it, makes it active; the session starts rich mode at the document start. No content/title is inherited.
+- **Switch:** flush the outgoing tab, update the active ID in the UI, then persist `workspace_state.active_note_id`.
+- **Reorder:** drag/drop (HTML5) or Ctrl+Shift+PageUp/PageDown; the order is persisted and the active identity is preserved. The backend validates that the supplied ID set exactly matches open tabs.
+- **Rename:** double-click or context menu → inline input. Enter commits, Escape cancels, empty names cancel. Rename flushes first to avoid a revision race.
+- **Close:** close button, middle-click, context menu, or Ctrl+W. Pending changes flush first; then one transaction removes the tab, records a `pending_closes` row with original position/view, reindexes remaining tabs, and selects the nearest remaining tab.
+- **Undo:** restores the note at its previous position, its view state, and makes it active. Multiple closes form a last-closed-first stack (newest toast wins); each Undo removes one record.
+- **Retention:** **5,000 ms**, defined once as `CLOSE_RETENTION_MS` in Rust and mirrored only by the preview fallback. SQLite stores `expires_at_ms`. Expiry cleanup runs at startup, from the controller timer, and during normal operations; it deletes the retention record and only then deletes a note that is not open. Undo after expiry fails safely.
+- No confirmation dialog is used for normal temporary-note closure.
 
-No external file UI exists in Phase 2. Lossy-export disclosure remains Phase 4.
+## Crash recovery
 
-## Undo and redo
+- Each close/undo/reorder/save is a SQLite transaction, so a killed process cannot leave a half-closed tab.
+- Last committed autosaves survive; the next startup restores tabs, order, active tab, mode, cursor/selection, and scroll from committed rows.
+- Startup always expires stale close records and repairs an invalid active reference.
+- Unparseable note documents are not silently deleted: their workspace reference is removed and a warning is shown; the note row remains available for future recovery tooling.
+- There is no second copy/checkpoint of every document. The earlier committed revision is the recovery point if a write is interrupted.
 
-- ProseMirror history is attached to each `EditorState`, so history is per tab and survives tab switching.
-- Text, formatting, blocks, lists, headings, alignment, links, colour, font, and plain reconciliation are normal transactions and therefore undoable.
-- Plain reconciliation is one whole-document transaction; one undo reverts the reconciliation, not the individual plain keystrokes.
-- Mode switches with no edits create no history entry. A selection-only return to rich mode is not undoable.
-- In plain mode, native textarea undo applies to the draft; rich history/menu Undo is disabled to avoid mixing two histories.
-- Zoom, theme, mode, and dirty state are not document transactions and are not undoable.
+## Appearance settings migration
 
-## Toolbar, statistics, and zoom
+- `main.tsx` awaits `loadPersistedAppearance` before the first render.
+- If SQLite has `settings.appearance`, it wins; invalid fields fall back per-field.
+- If absent, the Phase 1 `linote.appearance.v1` local value is validated, written to SQLite, and returned. Local storage is retained only as a mirror/fallback; later startups read SQLite and do not re-import stale local values.
+- Theme/accent changes update both SQLite and the local mirror.
 
-**Toolbar state** is derived from the current selection on every render:
+## Single-instance lifecycle
 
-- marks use active/inactive/mixed state (`aria-pressed="mixed"` where applicable);
-- font family/size and colours show a mixed option/indicator when the selection differs;
-- block style reflects the current heading, disabled inside list items (flat lists cannot contain headings);
-- list buttons reflect the containing list type;
-- alignment reflects the current text block;
-- links open the validated link dialog.
+`tauri-plugin-single-instance` is registered before setup. On Linux a second launch exits (verified: second process exit 0, one process remains) and the callback unminimizes/shows/focuses the existing `main` window. No shell or extra filesystem permissions are involved.
 
-**Statistics conventions:**
+Window closing is intercepted in the frontend: autosave/view saves flush (with a 2 s timeout), then a typed `exit_app` command terminates the process. If the process is killed before the callback, committed autosaves remain recoverable.
 
-- line/column are 1-based; a line is a text block (paragraph/heading/list-item paragraph), not a soft-wrapped row;
-- column counts Unicode code points, not UTF-16 code units;
-- selection uses the head position;
-- words are runs containing at least one Unicode letter/number, with internal apostrophes; punctuation/emoji alone are not words (`well-known` counts as two);
-- characters count Unicode code points and include spaces and newlines;
-- UTF-8 is the internal editing encoding, not a claim of an on-disk file.
+## Editor architecture (Phases 0–2)
 
-**Zoom** is per-tab, 50–200% in 10% steps, default 100%. It is applied with CSS `zoom` on the editor surface only; toolbars/status do not scale, and document font marks are unchanged. View menu and Ctrl+=/−/0 control it.
+The production editor uses raw ProseMirror (D-025) with the canonical schema v2: paragraphs, headings 1–3, flat lists, and bold/italic/underline/strikethrough/link/colour/highlight/font-family/font-size/alignment marks. Plain mode is a projection; replacement edits are reconciled with line anchors → token anchors → character alignment. Unchanged content keeps marks/alignment; inserted characters inherit nearest marks; completely rewritten lines lose marks; new lines are paragraphs; splits/merges follow the documented block rules. The rendering and reconciliation guarantees/limitations from Phase 2 remain unchanged.
 
 ## Security boundaries
 
-- Links are absolute `http`, `https`, or `mailto` only; `javascript:`, `data:`, `file:`, and relative links are rejected in the schema parser, link dialog, and document validation.
-- Editor links do not navigate the webview; clicks are intercepted.
-- Content is rendered by ProseMirror's DOM construction, not raw HTML injection. The Phase 0 prototype's HTML preview continues to escape text and drop unsafe URLs.
-- Colours, fonts, sizes, alignment, heading levels, and link schemes are validated before rendering.
-- Tauri capabilities remain `core:default`; no filesystem/shell/network permissions were added.
-- No note content is logged.
+- SQLite access, identifiers, titles, document envelopes, modes, setting keys/values, and retention records are validated in Rust. Parameterized statements and transactions are used throughout.
+- Document envelopes are bounded to 1 MiB and validated structurally; the frontend validates ProseMirror schema/links on load.
+- Unsafe link schemes are rejected in schema parsing, link dialog, and document validation; editor links do not navigate the webview.
+- No Tauri capability was added for database/file access; the allowlist remains `core:default`.
+- Note content is never logged.
 
 ## Testing and performance
 
-- **Vitest:** schema/round-trip/version and unsafe-link validation, reconciliation (including 5,000-word docs), commands, statistics, workspace mode/caret/history, toolbar, status, links dialog, appearance, shell.
-- **Playwright:** real Chromium typing, marks, headings/lists, mode round-trip, undo/redo, links and unsafe-scheme rejection, per-tab documents, menu undo, zoom, narrow layout, prototype regression.
-- **Manual/native:** the Tauri binary is built and launched; the empty rich editor is visually inspected in WebKitGTK.
-- **Measured on Fedora 44 (5,000-word, 200-paragraph document):** projection ≈1.96 ms, serialization ≈0.49 ms, parse ≈1.02 ms, no-edit reconciliation ≈4.33 ms, one-word reconciliation ≈4.42 ms, statistics ≈0.84 ms per operation. These are local single-run averages, not release guarantees.
+- **Rust:** 21 store tests covering fresh creation, migration from Phase 0, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, and persistence across reopen.
+- **Vitest:** schema/editor/reconciliation regressions, appearance migration, controller autosave/flush/restore/retention/recovery, tab components, status, dialogs, shell.
+- **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, overflow/narrow layout, prototype regression. Native window automation remains deferred.
+- **Native checks:** v1→v2 migration with data preserved, settings import row, single-instance process count, restored existing workspace, and file modes 0700/0600.
+
+Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3 startup/autosave latency was not separately profiled; DB work is small and mutation/save queues prevent write storms.
 
 ## Project structure
 
 ```text
-src/app/                 App wrapper and shell integration tests
-src/ui/components/       Shell regions, toolbar, editor workspace, status, dialogs
-src/ui/menus/            Menu definitions/actions
-src/ui/styles/           Tokens, base, shell, controls, editor styles
-src/ui/theme/            Appearance service/provider/selector
-src/ui/workspace/        In-memory tab sessions and mode transitions
-src/editor/model/        Schema, alignment, links, text styles, projection/reconciliation, codec
-src/editor/view/         ProseMirror adapter, plain editor, link dialog
-src/editor/{commands,editorState,statistics}.ts
-src/dev/                 Phase 0 harness at #/prototype
-src-tauri/               Tauri shell, commands, capabilities
-crates/linote-store/     SQLite store and migrations
-tests/e2e/               Playwright browser coverage
-docs/screenshots/        Verified interface screenshots
+src/app/                     App wrapper + shell tests
+src/ui/components/           Shell, tabs/context menu, toast, editor/status, dialogs
+src/ui/workspace/            Persistent controller, config, hook, tests
+src/ui/theme/                Appearance service/provider/selector + DB migration
+src/lib/persistence/         Repository interface, Tauri client, preview client, DTOs
+src/lib/backend.ts           Typed Tauri command wrapper
+src/editor/                  Schema/model/reconciliation/commands/statistics/view
+src/dev/                     Phase 0 prototype at #/prototype
+src-tauri/                   Tauri lifecycle, single instance, typed commands
+crates/linote-store/         SQLite migrations, notes/workspace/settings repositories
+tests/e2e/                   Playwright browser flows
+docs/screenshots/            Verified screenshots
 ```
-
-## Operational concerns
-
-No persistence, autosave, session restore, or file I/O exists yet. When Phase 3 adds them, autosave should be debounced and flushed on mode switches, tab close, shutdown, and export; failures must be visible and must not mark a note clean. Database corruption must be recoverable rather than silently replaced. Logs must exclude note text and paths; see [LOGGING.md](LOGGING.md). The application makes no network calls.

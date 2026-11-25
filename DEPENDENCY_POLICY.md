@@ -27,6 +27,7 @@ Current runtime dependencies and rationale:
 - `@tauri-apps/api` — typed IPC client; no plugins with broad permissions.
 - `prosemirror-model`, `prosemirror-state`, `prosemirror-transform`, `prosemirror-history`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list` — the official ProseMirror packages for the canonical document, editing surface, commands, and history. They share one schema and replace a larger editor framework; new editor extensions require justification.
 - `lucide-react` — one consistent, tree-shaken SVG icon system. Added in Phase 1 instead of mixing hand-drawn SVGs; it has no runtime network or telemetry behaviour.
+- `tauri-plugin-single-instance` (Rust) — official Tauri mechanism for one process/workspace and focusing the existing window. No extra capabilities or network behaviour.
 
 Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright) are not shipped in the application bundle.
 

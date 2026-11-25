@@ -4,6 +4,24 @@ All notable user-facing changes will be recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+### Added — Phase 3 persistence and tab lifecycle
+
+- SQLite schema v2 with notes, ordered workspace tabs, active workspace state, temporary-close retention, and settings; transactional migrations preserve Phase 0/Phase 2 databases.
+- Persistent temporary notes with UUID identities, canonical `.linote` documents, revision-checked saves, titles/timestamps, and independent per-tab documents.
+- Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll, with repair warnings for unreadable notes.
+- Real tab lifecycle: new empty notes, rename via double-click/context menu, drag and keyboard reorder, close/middle-click/Ctrl+W/context close, close others/right, and a 5-second last-closed-first Undo toast.
+- Debounced autosave (500 ms) with one shared flush path for tab switch, close, mode switch, rename, plain-draft reconciliation, and shutdown; visible Saving/Saved/Unsaved/Save failed status.
+- One-time migration of Phase 1 appearance preferences into SQLite; the database takes precedence on later launches.
+- Single-instance focus behavior and a best-effort shutdown flush before exit.
+- Recovery/cleanup of expired close records, invalid active references, and unparseable workspace documents without deleting retained note rows.
+
+### Validated — Phase 3
+
+- 158 Vitest tests, 19 Playwright browser flows, 21 Rust store tests, TypeScript/ESLint/Prettier, Rust fmt/Clippy, frontend and Tauri release builds all pass.
+- Phase 0 database migrated to schema v2 with existing data preserved; native file/directory modes verified as 0600/0700.
+- Native launch restored an existing persisted workspace; a second launch exited 0 while one process remained (single instance).
+- Appearance migration produced a SQLite settings row from the Phase 1 local value.
+
 ### Added — Phase 2 editor
 
 - Production rich-text editor built directly on ProseMirror with paragraphs, headings, flat lists, bold/italic/underline/strikethrough, links, text colour, highlight, font family/size, and text alignment.

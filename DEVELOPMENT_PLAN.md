@@ -1,6 +1,6 @@
 # Development Plan
 
-This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivered the design system and shell; Phase 2 delivers the production editor and editing engine. Phase 3 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
+This roadmap turns the agreed product brief into gated, testable work. Phase 0 established the repository, quality gates, and a validated technical foundation; Phase 1 delivered the design system and shell; Phase 2 delivered the production editor; Phase 3 delivers persistent notes, tab lifecycle, and session recovery. Phase 4 has not started. Status must be kept in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Product and technical choices are recorded in [DECISIONS.md](DECISIONS.md), and system boundaries in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Delivery principles
 
@@ -28,7 +28,7 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **Support matrix:** Fedora 44 x86_64 is validated. Debian is a first-release target but was not available in this environment; Debian 13 or a release providing `libwebkit2gtk-4.1-dev` is the expected baseline. AppImage/RPM/DEB artifacts were not produced. These items move to Phase 6/7 under D-018.
 - **Build and launch:** The release binary built with `npm run tauri:build -- --no-bundle` and launched successfully on Fedora 44; it returned valid application info over IPC and created `linote.db` at schema version 1. Package formats remain future work.
 - **Mode switching:** Rich → plain → rich with no edits returns an equal canonical document. Edited projections follow the documented line/token/character anchoring policy. Formatting on unchanged text is preserved; completely rewritten or newly inserted content uses documented default styles. Tests cover the ambiguous cases, and no hidden-content claim is made.
-- **`.linote`:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 1`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. Automated migration is deferred to Phase 3/4.
+- **`.linote`:** Versioned envelope (`formatVersion: 1`, `schemaVersion: 2`) with round-trip fixtures for every supported node and mark; invalid format/schema versions are rejected. Automated migration is deferred to Phase 3/4.
 - **Commands and budgets:** Web, Rust, and end-to-end commands are recorded in [README.md](README.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Numeric startup/memory/autosave budgets are not yet set; they belong to Phase 6 profiling and must be agreed before release.
 
 ## Phase 1 — Design system and main application interface
@@ -81,11 +81,31 @@ This roadmap turns the agreed product brief into gated, testable work. Phase 0 e
 - **Quality:** TypeScript, ESLint, Prettier, 142 Vitest tests, 14 Playwright tests, Rust formatting, Clippy, Cargo tests, frontend production build, and Tauri release build pass. The native editor shell was launched and visually inspected.
 - **Performance:** On a 5,000-word/200-paragraph document: projection ≈1.96 ms, serialize ≈0.49 ms, parse ≈1.02 ms, no-edit reconciliation ≈4.33 ms, one-word reconciliation ≈4.42 ms, statistics ≈0.84 ms per operation (local averages; not release guarantees).
 
-## Phase 3 — Local persistence and lifecycle
+## Phase 3 — Persistent notes, tab management, and session recovery
 
-**Work:** SQLite repository, autosave/debounce and flush-on-close behavior, session/tab ordering, temporary-note retention, close/Undo queue, saved-file association, crash recovery, and versioned migrations.
+**Status:** Complete (2026-11-25). Saved-file association remains Phase 4 because external files are out of scope. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Acceptance criteria:** Relaunch restores all open tabs in order, active tab, mode, and contents; temporary notes auto-persist; closing a temporary tab removes the note after the Undo window and Undo restores it; saved files remain on disk when tabs close; forced termination loses no more than the documented persistence interval; concurrent writes cannot corrupt notes.
+**Work completed:**
+
+- Extended SQLite to schema v2 with notes, ordered workspace tabs, active workspace state, pending closes, and settings; migrations preserve Phase 0 data and roll back atomically on failure.
+- Built typed note/workspace/settings repositories and Tauri commands; canonical `.linote` envelopes, revisions, identifiers, titles, modes, and retention records are validated in Rust.
+- Replaced the in-memory workspace with a persistent controller: restore, create, rename, drag/keyboard reorder, close (button/middle/Ctrl+W/context menu), close others/right, retention Undo, toast, expiry, and recovery repair.
+- Added 500 ms debounced autosave, per-note write serialization, revision conflict rejection, explicit flush on tab switch/close/mode/rename/shutdown, and plain-draft reconciliation before persistence.
+- Restored tab order, active tab, mode, cursor/selection, and scroll from SQLite; malformed documents are removed from the workspace with a warning while their note rows are retained.
+- Migrated Phase 1 appearance preferences from local storage into `settings.appearance` once, with the database taking precedence afterwards.
+- Implemented single-instance focus and a best-effort shutdown flush followed by a typed exit command.
+- Added comprehensive Rust/controller/UI/E2E coverage and native migration/single-instance/permission checks.
+
+**Acceptance evidence:**
+
+- **Database:** notes/workspace/settings repositories, v1→v2 migration with retained data, failed-migration rollback, FK constraints, revision conflicts, retention expiry, settings upsert, and reopen persistence are covered by 21 Rust tests.
+- **Notes/tabs:** new tabs are empty rich notes; rename, close, middle-close, context close/others/right, drag and keyboard reorder, LIFO Undo, final-tab close, and independent note contents are implemented and tested.
+- **Workspace:** restored order/active/mode/cursor/scroll and independent notes verified in controller tests and Chromium reload flows; native launch restored an existing saved workspace.
+- **Autosave:** 500 ms debounce, no-op saves, flush on switch/close/mode/rename, plain-draft reconciliation, save errors, and confirmation-only Saved status are tested.
+- **Recovery:** committed transactions, stale expiry cleanup, active-tab repair, malformed-document repair, reopen persistence, and restart restoration tested. Native schema migration and file modes 0700/0600 verified.
+- **Settings/lifecycle:** appearance migration precedence tested; a native settings row was created from the Phase 1 value. Single-instance second launch exits 0 and leaves one process.
+- **Quality:** TypeScript, ESLint, Prettier, 158 Vitest tests, 19 Playwright tests, Rust formatting, Clippy, 21 Cargo tests, frontend build, and Tauri release build pass.
+- **Documentation:** architecture, decisions, status, security, changelog, README, and screenshots updated.
 
 ## Phase 4 — File operations and settings
 

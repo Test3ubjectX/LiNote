@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { App } from './app/App';
+import type { AppearancePreferences } from './ui/theme/appearanceSettings';
 
 // The Phase 0 harness and its CSS are split out so they never load in the
 // production shell's initial bundle.
@@ -16,7 +17,7 @@ function readRoute(): 'app' | 'prototype' {
  * `#/prototype` without shipping a router dependency or surfacing developer
  * tooling in the production shell.
  */
-export function Root() {
+export function Root({ initialAppearance }: { initialAppearance?: AppearancePreferences } = {}) {
   const [route, setRoute] = useState(readRoute);
 
   useEffect(() => {
@@ -30,6 +31,6 @@ export function Root() {
       <PrototypePage />
     </Suspense>
   ) : (
-    <App />
+    <App {...(initialAppearance ? { initialAppearance } : {})} />
   );
 }

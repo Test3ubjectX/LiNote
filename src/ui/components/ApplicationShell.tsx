@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { EditorWorkspace } from './EditorWorkspace';
 import { FormattingToolbar } from './FormattingToolbar';
 import { LinkDialog } from '../../editor/view/LinkDialog';
 import { MenuBar } from './MenuBar';
 import { StatusBar } from './StatusBar';
 import { TabBar } from './TabBar';
+import { UndoToast } from './UndoToast';
 import { currentLinkHref, removeLink, setLink } from '../../editor/commands';
 import { projectDocument } from '../../editor/model/document';
 import {
@@ -16,6 +18,7 @@ import {
   lineColumnAtPosition,
   lineColumnToOffset,
 } from '../../editor/statistics';
+import { backend, isTauriRuntime } from '../../lib/backend';
 import { createMenuDefinitions } from '../menus/menuDefinitions';
 import { useWorkspace } from '../workspace/useWorkspace';
 import type { EditingMode } from '../workspace/useWorkspace';
@@ -23,23 +26,20 @@ import '../styles/controls.css';
 import '../styles/editor.css';
 import '../styles/shell.css';
 
+const SHUTDOWN_FLUSH_TIMEOUT_MS = 2_000;
+
 export function ApplicationShell() {
   const workspace = useWorkspace();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const flushAllRef = useRef(workspace.flushAll);
 
   const activeTab = workspace.activeTab;
   const session = activeTab?.session ?? null;
   const mode: EditingMode = session?.mode ?? 'rich';
   const richMode = mode === 'rich' && session !== null;
-
-  const displayTabs = workspace.tabs.map((tab) => ({
-    id: tab.id,
-    title: tab.title,
-    unsaved: tab.session.dirty,
-  }));
 
   const editorState = session?.state;
   const draft = session?.draft;
@@ -54,9 +54,55 @@ export function ApplicationShell() {
     const projection = projectDocument(editorState.doc);
     const { line, column } = lineColumnAtPosition(editorState.doc, editorState.selection.head);
     return computeDocumentStatistics(projection, lineColumnToOffset(projection, line, column));
-    // `draft`/`plainCaret` change when plain mode is active; the doc changes in rich mode.
+    // `draft`/`plainCaret` change in plain mode; the doc changes in rich mode.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorState, draft, plainCaret, session?.mode]);
+
+  const visibleError =
+    editorError ?? workspace.lastError ?? workspace.recoveryWarnings[0] ?? workspace.loadingError;
+
+  useEffect(() => {
+    flushAllRef.current = workspace.flushAll;
+  }, [workspace.flushAll]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    let closing = false;
+
+    void getCurrentWindow()
+      .onCloseRequested(async (event) => {
+        if (closing) return;
+        closing = true;
+        event.preventDefault();
+        try {
+          await Promise.race([
+            flushAllRef.current(),
+            new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_FLUSH_TIMEOUT_MS)),
+          ]);
+        } finally {
+          try {
+            await backend.exitApp();
+          } catch {
+            // The window close is best-effort; committed autosaves remain recoverable.
+          }
+        }
+      })
+      .then((cleanup) => {
+        unlisten = cleanup;
+      })
+      .catch(() => undefined);
+
+    function flushBeforeUnload() {
+      void flushAllRef.current();
+    }
+    window.addEventListener('beforeunload', flushBeforeUnload);
+
+    return () => {
+      unlisten?.();
+      window.removeEventListener('beforeunload', flushBeforeUnload);
+    };
+  }, []);
 
   function execute(command: Command): boolean {
     const view = editorView;
@@ -76,37 +122,49 @@ export function ApplicationShell() {
     setEditorError(null);
   }
 
-  function handleAddTab() {
-    resetTransientUi();
-    workspace.addTab();
-  }
-
-  function handleCloseTab(id: string) {
-    resetTransientUi();
-    workspace.closeTab(id);
-  }
-
-  function handleSelectTab(id: string) {
-    resetTransientUi();
-    workspace.selectTab(id);
-  }
-
-  function applyLink(href: string) {
-    if (execute(setLink(href))) setLinkOpen(false);
-  }
-
-  function removeCurrentLink() {
-    if (execute(removeLink())) setLinkOpen(false);
-  }
-
   useEffect(() => {
     if (mode === 'rich') editorView?.focus();
   }, [editorView, mode, workspace.activeTabId]);
+
+  function moveActiveTab(direction: -1 | 1) {
+    const index = workspace.tabs.findIndex((tab) => tab.id === workspace.activeTabId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= workspace.tabs.length) return;
+    const ids = workspace.tabs.map((tab) => tab.id);
+    const current = ids[index];
+    const swap = ids[target];
+    if (!current || !swap) return;
+    ids[index] = swap;
+    ids[target] = current;
+    void workspace.reorderTabs(ids);
+  }
 
   function handleShortcut(event: KeyboardEvent<HTMLDivElement>) {
     if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
 
+    if (event.ctrlKey && event.shiftKey && event.key === 'PageUp') {
+      event.preventDefault();
+      moveActiveTab(-1);
+      return;
+    }
+    if (event.ctrlKey && event.shiftKey && event.key === 'PageDown') {
+      event.preventDefault();
+      moveActiveTab(1);
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'w' && workspace.activeTabId) {
+      event.preventDefault();
+      resetTransientUi();
+      void workspace.closeTab(workspace.activeTabId);
+      return;
+    }
+    if (event.ctrlKey && !event.shiftKey && key === 'n') {
+      event.preventDefault();
+      resetTransientUi();
+      void workspace.addTab();
+      return;
+    }
     if (key === 'k' && richMode && !linkOpen) {
       event.preventDefault();
       setLinkOpen(true);
@@ -129,7 +187,10 @@ export function ApplicationShell() {
   }
 
   const menus = createMenuDefinitions({
-    onNewTab: handleAddTab,
+    onNewTab: () => {
+      resetTransientUi();
+      void workspace.addTab();
+    },
     onOpenAppearance: () => setAppearanceOpen(true),
     onUndo: () => execute(undo),
     onRedo: () => execute(redo),
@@ -145,11 +206,34 @@ export function ApplicationShell() {
     <div className="app-shell" data-testid="app-shell" onKeyDownCapture={handleShortcut}>
       <header className="app-chrome">
         <TabBar
-          tabs={displayTabs}
+          tabs={workspace.tabs}
           activeTabId={workspace.activeTabId}
-          onSelect={handleSelectTab}
-          onClose={handleCloseTab}
-          onNewTab={handleAddTab}
+          onSelect={(id) => {
+            resetTransientUi();
+            void workspace.selectTab(id);
+          }}
+          onClose={(id) => {
+            resetTransientUi();
+            void workspace.closeTab(id);
+          }}
+          onCloseOthers={(id) => {
+            resetTransientUi();
+            void workspace.closeOtherTabs(id);
+          }}
+          onCloseRight={(id) => {
+            resetTransientUi();
+            void workspace.closeTabsToRight(id);
+          }}
+          onRename={(id, title) => {
+            void workspace.renameTab(id, title);
+          }}
+          onReorder={(ids) => {
+            void workspace.reorderTabs(ids);
+          }}
+          onNewTab={() => {
+            resetTransientUi();
+            void workspace.addTab();
+          }}
         />
         <MenuBar
           menus={menus}
@@ -170,25 +254,46 @@ export function ApplicationShell() {
       <EditorWorkspace
         tab={activeTab}
         session={session}
-        onNewTab={handleAddTab}
+        loading={!workspace.ready}
+        onNewTab={() => {
+          resetTransientUi();
+          void workspace.addTab();
+        }}
         onStateChange={workspace.updateEditorState}
         onViewReady={setEditorView}
         onDraftChange={workspace.setDraft}
         onPlainSelectionChange={workspace.setPlainSelection}
-        error={editorError}
+        onScrollTopChange={workspace.setScrollTop}
+        error={visibleError}
+        onDismissError={() => {
+          setEditorError(null);
+          workspace.dismissWarnings();
+        }}
       />
       <StatusBar
         hasNote={session !== null}
         mode={mode}
         statistics={statistics}
         zoom={session?.zoom ?? 100}
-        dirty={session?.dirty ?? false}
+        saveStatus={session?.saveStatus ?? 'saved'}
+        saveError={session?.saveError}
+      />
+      <UndoToast
+        pendingCloses={workspace.pendingCloses}
+        onUndo={(pendingId) => {
+          resetTransientUi();
+          void workspace.undoClose(pendingId);
+        }}
       />
       <LinkDialog
         open={linkOpen}
         initialHref={session ? currentLinkHref(session.state) : null}
-        onApply={applyLink}
-        onRemove={removeCurrentLink}
+        onApply={(href) => {
+          if (execute(setLink(href))) setLinkOpen(false);
+        }}
+        onRemove={() => {
+          if (execute(removeLink())) setLinkOpen(false);
+        }}
         onClose={() => {
           setLinkOpen(false);
           editorView?.focus();
