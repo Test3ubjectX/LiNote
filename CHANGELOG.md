@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased — quieter highlighting, switches and a new app icon
+
+- **New app icon:** the packaged icon and the tab-strip mark are now original artwork — two stacked sheets with a ribbon marker — instead of the Lucide `notepad-text` glyph. The PNG set was regenerated from `src-tauri/icons/linote.svg`, the ISC attribution no longer applies to the shipped icon, and the drift test compares the new shapes and paper gradient.
+- **Neutral search:** find and replace matches are a grey text wash; the active match is stronger and carries a hairline underline. The field's focus border and the selection it makes when the bar opens are neutral, so opening Find no longer flashes the accent colour.
+- **Neutral links:** the link dialog's focus and auto-selected URL are neutral, and inserted links use the normal text colour with an underline instead of accent-coloured text.
+- **Real setting switches:** Row numbers, spelling and automatic update checks are monochrome on/off switches with native `role="switch"` behaviour. The automatic-check switch moved from the Update dialog into Settings, which now keeps only the update result and a manual check.
+- **Status-bar settings:** Cursor position and Word and character count can be hidden independently in a new Status bar group. Both default on, and mode, zoom and save state always remain visible.
+- **Toolbar refinements:** font family, size and paragraph style now share one soft capsule; a Clear formatting button removes character marks while keeping blocks, alignment and lists; and shortcut hints moved into the tooltips of the controls that have them (Ctrl+K inserts a link).
+- **Neutral checkboxes:** checked boxes and switches no longer fill with the accent colour.
+
+## Unreleased — settings panel, row numbers and window refinements
+
+- **Settings panel:** the text-labelled Appearance popover is now an icon-only cogwheel at the right of the menu bar. It opens one Settings panel with Theme, Accent colour, Writing and Spelling sections. Spell checking and Appearance no longer appear in the Edit/View menus; document menus stay about the document.
+- **Default text mode:** a persisted setting chooses whether new empty tabs start in plain (the existing default) or rich mode. Existing notes and opened TXT/Markdown files keep their own mode.
+- **Row numbers:** an opt-in setting shows a slim margin at the edge of the note. Plain mode numbers newline-separated lines at their first visual row, so a wrapped line keeps one number; rich mode numbers each paragraph, heading or list item. Numbers are vertically centred, never crowd the text, and are not printed or exported. Rich paragraphs now use the same leading as plain lines, so switching modes no longer increases row spacing. The rich gutter is measured before paint, so switching between plain and rich no longer blanks the numbers for a frame.
+- **Zoom and tab shortcuts:** Ctrl+wheel zooms the active note in 10% steps, Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp / Ctrl+PageDown switch tabs, and Ctrl+, opens Settings.
+- **Rounded window:** the native window is transparent and the shell is clipped to a 14px radius, so the desktop shows through the corner notches instead of the black wedges that made the earlier square silhouette necessary.
+- **Plain-mode caret:** the textarea's caret spanned the whole 1.7 line box and looked much taller than the rich editor's. Plain mode now hides the native caret and draws one at the measured position with the rich height, so both modes feel the same.
+- **Toggles and checkboxes:** the default-mode toggle was rebuilt as a proper two-segment control with equal 76px halves, so the selected half is a full pill instead of a tight circle around its label. Segmentation labels share one baseline; keyboard focus draws an inset ring around the whole capsule (never one overflowing segment); mouse choices leave no ring and keep Tab inside the panel. Checkboxes use a drawn box with an SVG tick centred in every theme.
+- **One spelling place:** the separate spell-checking dialog is gone; enabling and the language now live in the Settings panel.
+- **Fixed:** a toolbar select could keep its accent focus ring after its native popup closed; selects now release focus on change and on any outside click.
+
+## Unreleased — GPL-3.0-or-later licensing
+
+- **Licence chosen:** LiNote is now free software under the GNU General Public License, version 3 or later. The verbatim text is in `LICENSE`; the SPDX identifier is declared in `package.json`, `Cargo.toml` and the Tauri bundle config, and a release test pins the licence file's SHA-256 so it cannot drift.
+- **Licence ships with the app:** every package now carries the full licence text, the RPM `License` tag reads `GPL-3.0-or-later`, the About dialog names the licence, and `bundle.copyright` records the copyright line derived from the repository identity.
+- **Source availability:** the tag a package was built from is its corresponding source. `RELEASE.md` now requires publishing from the public tagged tree and never from a private one, and GitHub's source archives for the tag satisfy the offer.
+
+## Unreleased — writing-surface and appearance refinements
+
+- **Save confirmation clears itself:** the “Saved …” notice (and other one-off notices such as import caveats) disappears after 5 seconds instead of staying until dismissed. The Dismiss button still closes it immediately, and error banners are unaffected.
+- **Save As follows the writing mode:** a note written in plain-text mode now proposes the same title with a `.txt` extension, and a rich note proposes `.md`. An existing file association still wins, so re-saving a `.txt` or `.md` file keeps its format.
+- **System theme by default:** new installations follow the desktop's light/dark preference instead of starting on light. An explicit light or dark choice is still stored and respected; existing profiles keep the theme they already have.
+- **Plain mode scrolls instead of clipping:** the plain-text area now grows with the document and the editor region scrolls the whole note, so lines no longer disappear below a fixed-height textarea. The editor has a permanent, visible scrollbar (WebKit/GTK styled), and the bottom inset matches the left and right insets, so the last line ends level with the status bar.
+
+## Unreleased — Phase 7: Linux distribution and release engineering
+
+- **Packages:** `npm run tauri:build` now produces an RPM, a DEB and an AppImage. They install `/usr/bin/linote`, `LiNote.desktop` and the hicolor icons; the package name is `li-note` and release files are product-cased (`LiNote-0.1.0-1.x86_64.rpm`, `LiNote_0.1.0_amd64.deb`). No file association is registered, because the application does not yet open a file handed to it by a file manager.
+- **Versioning:** `package.json` said `0.0.0` while Tauri and Cargo said `0.1.0`. All three now agree on `0.1.0`, and `npm run version:check` fails the build when they drift. `npm run version:set -- <version>` bumps all three.
+- **Integrity:** releases publish a `SHA256SUMS` manifest. Signing is not configured; checksums detect corruption but do not prove the publisher, and the documentation says so.
+- **Installer:** `scripts/release/install.sh` detects Fedora/Debian and x86_64, refuses anything else, downloads over HTTPS only, verifies the checksum, and prints the package-manager command. It installs only with `--install` after a confirmation and never pipes a remote script into a shell.
+- **Release automation:** `.github/workflows/release.yml` builds only from a `v*.*.*` tag, requires the tag to match the application version, runs the web and Rust gates first, pins actions by commit SHA, keeps `contents: read` except in the publish job, and generates `SHA256SUMS` and `update.json`. Nothing has been published; no remote exists.
+- **Update check (new):** Help → Check for updates… fetches a small `update.json` manifest over HTTPS, compares versions with semver (prereleases included), and reports the installed and available versions with a link to the release page. It is notify-only — nothing is downloaded or installed — sends no note text, filenames or identifiers, runs at most once a day, can be switched off, and reports “not configured” in a build without a release address. The manifest URL is supplied at build time by the release workflow; no repository URL is hardcoded.
+- **Help menu:** About LiNote and Check for updates… are enabled (D-055). About shows the installed version, the data folder and the database schema. Keyboard shortcuts and Documentation remain visible placeholders.
+- **Docs:** new `RELEASE.md` (version policy, metadata, packages, integrity, workflow, manifest schema, installer, verification status). README now has install/verify/upgrade/remove instructions and a support matrix that distinguishes verified, build-tested and unverified platforms. Debian is marked build-tested, not runtime-verified.
+- **Metadata:** identifier stays `dev.linote.app`; category Utility; publisher is the repository's own Git identity; licence `GPL-3.0-or-later` with the full text bundled (D-057).
+
 ## Unreleased — interface refinements requested before Phase 7
 
 - **Visual refresh (D-051):** the interface is rounder and quieter. Tabs are pill chips tinted with the accent when active, icon targets and the mode switch are circular or capsule-shaped, and the whole radius scale moved up (8/10/14 px). Menus, dialogs, the find bar and the colour palette share the larger panel radius.

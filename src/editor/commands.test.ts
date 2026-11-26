@@ -4,6 +4,7 @@ import type { Command, EditorState } from 'prosemirror-state';
 import { TextSelection } from 'prosemirror-state';
 import { createDocumentEditorState } from './editorState';
 import {
+  clearFormatting,
   currentAlignment,
   currentBlockStyle,
   currentLinkHref,
@@ -143,6 +144,31 @@ describe('editor commands', () => {
 
     const cleared = run(linked, removeLink());
     expect(currentLinkHref(cleared)).toBeNull();
+  });
+
+  it('clears all character formatting but keeps the paragraph', () => {
+    let state = withSelection(makeDocument(paragraph('styled text')), 1, 12);
+    state = run(state, toggleBold());
+    state = run(state, setInlineMark(markTypes.textColor, { color: '#ff0000' }));
+    state = run(state, setInlineMark(markTypes.highlight, { color: '#fff59d' }));
+    state = run(state, setInlineMark(markTypes.fontFamily, { family: 'serif' }));
+    state = run(state, setInlineMark(markTypes.fontSize, { size: '24px' }));
+    state = run(state, setLink('https://example.com/'));
+
+    expect(state.doc.firstChild?.firstChild?.marks).not.toHaveLength(0);
+    const cleared = run(state, clearFormatting());
+
+    expect(cleared.doc.firstChild?.firstChild?.marks).toEqual([]);
+    expect(cleared.doc.firstChild?.type.name).toBe('paragraph');
+  });
+
+  it('clears pending stored marks at a collapsed cursor', () => {
+    const initial = withSelection(makeDocument(paragraph('text')), 5);
+    const pending = run(initial, setInlineMark(markTypes.textColor, { color: '#ff0000' }));
+    expect(pending.storedMarks?.some((mark) => mark.type === markTypes.textColor)).toBe(true);
+
+    const cleared = run(pending, clearFormatting());
+    expect(cleared.storedMarks ?? []).toEqual([]);
   });
 
   it('undoes and redoes formatting through the history plugin', () => {

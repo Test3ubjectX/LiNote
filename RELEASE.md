@@ -1,0 +1,239 @@
+# Release engineering
+
+How LiNote is versioned, packaged, published and checked for updates. The product scope and
+constraints are in [README.md](README.md) and [AGENTS.md](AGENTS.md); decisions are recorded in
+[DECISIONS.md](DECISIONS.md) (D-052 to D-057).
+
+**Status:** packages build and a notify-only update check exists, but no repository address is
+configured, nothing has been tagged and nothing has been published. The application is licensed
+under GPL-3.0-or-later and each package carries the full licence text.
+
+## Version policy
+
+One release version, three files, checked by tooling:
+
+| File | Field |
+|---|---|
+| `package.json` | `version` |
+| `src-tauri/tauri.conf.json` | `version` |
+| `Cargo.toml` | `[workspace.package] version` |
+
+```bash
+npm run version:check        # fails when the three disagree or a value is not semver
+npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file intact
+```
+
+- Versions are SemVer `MAJOR.MINOR.PATCH`, with an optional prerelease suffix
+  (`0.2.0-beta.1`). Build metadata (`+…`) is not accepted.
+- `0.1.0` is the first release version. The earlier `0.0.0` in `package.json` was an unused
+  placeholder and was corrected, not a change of scheme.
+- A release tag is `v` plus the version (`v0.1.0`). The release workflow refuses a tag that does
+  not match `package.json`.
+- A prerelease version publishes a GitHub prerelease and is compared with semver ordering by the
+  update check, so a user on `0.2.0-beta.1` is offered `0.2.0`, and a user on `0.2.0` is not
+  offered `0.2.0-rc.2`.
+
+## Identity and metadata
+
+| Field | Value | Note |
+|---|---|---|
+| Product name | LiNote | Window title, desktop entry `Name` |
+| Identifier | `dev.linote.app` | Unchanged; fixes the data directory |
+| Binary | `/usr/bin/linote` | Cargo package name |
+| Package name | `li-note` | Derived by Tauri from the product name; RPM and DEB agree |
+| Release file names | `LiNote-<version>-1.x86_64.rpm`, `LiNote_<version>_amd64.deb`, `LiNote_<version>_amd64.AppImage` | Product-cased |
+| Publisher / maintainer | `Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>` | The repository's own Git identity; replace when a project identity is chosen |
+| Copyright | `Copyright (C) 2026 Test3ubjectX` | Derived from the repository identity; replace when a legal name or entity is adopted |
+| Licence | `GPL-3.0-or-later` (SPDX) | Chosen by the product owner on 2026-11-26 (D-057). The RPM `License` tag uses this identifier; the full text is bundled from [LICENSE](LICENSE) |
+| Architecture | `x86_64` only | ARM64 is not built, tested or advertised |
+| Category | Utility | Desktop `Categories=Utility;` |
+
+No file associations are registered. The application ignores command-line arguments, so claiming
+`.txt`/`.md` would produce a file manager that launches LiNote without opening the file.
+
+## Package contents
+
+RPM and DEB install the same application tree, plus the licence text:
+
+```text
+/usr/bin/linote
+/usr/share/applications/LiNote.desktop      Exec=linote, Icon=linote, StartupWMClass=linote
+/usr/share/icons/hicolor/{32x32,128x128,256x256@2,512x512}/apps/linote.png
+/usr/share/doc/li-note/copyright            DEB (DEP-5) and AppImage: copyright + GPL text
+/usr/share/licenses/li-note/LICENSE         RPM and AppImage: verbatim GPL-3.0
+```
+
+Package scripts are not used: nothing runs at install, upgrade or removal time, and no user data
+is touched by the package manager.
+
+## Licence and corresponding source
+
+LiNote is `GPL-3.0-or-later` (D-057). The full text lives in [LICENSE](LICENSE); the tests pin its
+SHA-256, so an edited or truncated copy fails the build. The RPM `License` tag carries the SPDX
+identifier, the DEB ships a DEP-5 `copyright` file, and the AppImage carries both files.
+
+The GPL requires that everyone who receives a binary can also get its corresponding source. The
+release workflow builds from a pushed tag and nothing else, so **the tagged tree is the
+corresponding source**, and GitHub attaches source archives to every release automatically.
+
+- Publish only from a **public** repository and only from the tag. A release built from a private
+  tree, or from uncommitted changes, would be non-compliant and must not be uploaded.
+- A `SHA256SUMS` file accompanies the packages; it does not replace the source obligation.
+- Modified versions distributed by anyone else must also be GPL-3.0-or-later and carry their own
+  corresponding source. Nothing in the packages restricts that.
+- Third-party notices: MIT and Apache-2.0 dependencies require their copyright notices to
+  accompany binaries. A generated third-party notice bundle is **not yet shipped**; do it before
+  the first public release (tracked in [README.md](README.md)).
+
+## Dependencies
+
+| Format | Declared dependencies | Source |
+|---|---|---|
+| DEB | `libwebkit2gtk-4.1-0, libgtk-3-0` | Tauri's default list; verified to resolve with `apt-get install -s` on Debian 13 |
+| RPM | `webkit2gtk4.1, gtk3` plus automatic `libwebkit2gtk-4.1.so.0()(64bit)` and `libgtk-3.so.0()(64bit)` | Verified by a real install in a clean Fedora 44 container |
+
+The AppImage bundles GTK and its helpers but **not** WebKitGTK: the host must provide
+`libwebkit2gtk-4.1` and a working graphics stack. Calling the AppImage fully self-contained would
+be false.
+
+Hunspell dictionaries are not bundled in any format; spell checking is disabled with installation
+guidance when no dictionary is present.
+
+## Artifact integrity
+
+Releases publish a `SHA256SUMS` manifest next to the packages:
+
+```bash
+sha256sum --check SHA256SUMS
+```
+
+- Checksums detect corruption and accidental substitution. They do not establish publisher
+  authenticity: an attacker able to replace a package can replace the checksum too.
+- Signing is **not** configured. No signing key has been generated, requested or committed.
+  When a signing identity exists, the intended path is either signed manifests or GitHub
+  build-provenance attestations from the workflow, with the key held outside the repository.
+- The workflow builds from the tagged commit only, runs the full quality gates before packaging,
+  and uploads artifacts through a short-lived job token with `contents: write` limited to the
+  publishing job.
+
+## The release workflow
+
+`.github/workflows/release.yml`
+
+- **Trigger:** a pushed `v*.*.*` tag, or a manual run that names an existing tag. A branch push
+  never builds a release.
+- **Publish:** automatic for a tag; a manual run publishes only when its `publish` input is true.
+  `gh release create --verify-tag` refuses to invent a tag.
+- **Permissions:** workflow default `contents: read`; only the publish job elevates to
+  `contents: write`.
+- **Actions:** `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` and
+  `actions/download-artifact` are pinned by commit SHA with the major version in a comment.
+- **Build host:** `ubuntu-24.04` with WebKitGTK 4.1, `patchelf` and `libfuse2t64`; the AppImage
+  bundler runs with `APPIMAGE_EXTRACT_AND_RUN=1` so FUSE is not required.
+- **Gates before packaging:** `npm run verify:web` (versions, release tooling, typecheck, lint,
+  formatting, unit tests, production build) and `npm run verify:rust` (format, clippy with
+  warnings denied, tests).
+- **Artifacts:** the three packages, `SHA256SUMS`, `update.json` and `RELEASE_NOTES.md`.
+
+The workflow derives the release address from the repository it runs in
+(`${{ github.server_url }}/${{ github.repository }}`). No owner or URL is hardcoded in the source.
+
+### Configuring the update address in a local build
+
+`src-tauri/src/update.rs` reads `LINOTE_UPDATE_MANIFEST_URL` at compile time (`option_env!`), and
+accepts the same variable at runtime for verification. Without an HTTPS value the application
+reports that update checking is not configured instead of contacting anything.
+
+```bash
+LINOTE_UPDATE_MANIFEST_URL="https://example.org/linote/releases/latest/download/update.json" \
+  npm run tauri:build -- --bundles deb
+```
+
+## Update manifest
+
+`update.json`, published as a release asset:
+
+```json
+{
+  "schema": 1,
+  "version": "0.2.0",
+  "releasedAt": "2026-02-03T04:05:06.000Z",
+  "url": "https://github.com/OWNER/REPOSITORY/releases/tag/v0.2.0",
+  "notes": "Short text shown in the dialog."
+}
+```
+
+- Generated by `node scripts/release/manifest.mjs --version … --url … --notes … --out …`
+  (tested by `npm run test:release`).
+- `schema` must be `1`. Unknown fields are ignored so newer releases can add data.
+- `version` must be semver and `url` must be HTTPS on the same host as the manifest; otherwise the
+  client rejects the manifest and reports it as unavailable.
+- `notes` is capped at 600 characters; longer text is truncated.
+- The client fetches with an 8 s timeout, a 64 KiB body cap, a fixed `LiNote/<version>` user agent
+  and no cookies, query parameters or identifiers.
+
+The release repository must be publicly readable: the check is an unauthenticated GET, and a
+private repository's release assets need credentials LiNote does not have. With a private
+repository the check reports "unavailable" and the application stays usable.
+
+The application compares versions with the `semver` crate, stores `updates.lastCheckedAt` and
+`updates.lastNotifiedVersion`, checks automatically at most once a day, and announces a release
+once. `updates.enabled = false` disables automatic checks; a manual check still works.
+
+## Installer
+
+`scripts/release/install.sh` (tested by `scripts/release/tests/install.test.sh`):
+
+- Accepts `--base-url` (HTTPS only), `--version`, `--install`, `--dry-run`.
+- Detects `fedora` and `debian`/`ubuntu`; refuses other distributions and non-`x86_64`
+  architectures with a clear message.
+- Downloads `SHA256SUMS` and the matching package with `curl --proto '=https' --tlsv1.2`,
+  verifies the checksum, and fails closed on a mismatch, a missing entry or a missing file.
+- Without `--install` it prints the exact `dnf`/`apt` command and changes nothing.
+- With `--install` it prints the command, asks for confirmation, then runs it — through `sudo`
+  unless already root.
+- Never deletes application data, never edits unrelated system configuration and never pipes a
+  remote script into a shell.
+
+## Building and inspecting locally
+
+```bash
+npm ci
+npm run version:check
+npm run tauri:build -- --bundles deb,rpm,appimage
+
+rpm -qip target/release/bundle/rpm/*.rpm
+rpm -qp --requires target/release/bundle/rpm/*.rpm
+rpm2cpio target/release/bundle/rpm/*.rpm | cpio -i --to-stdout --quiet '*/*.desktop'
+ar t target/release/bundle/deb/*.deb            # or dpkg-deb -I when dpkg is installed
+```
+
+The AppImage bundler downloads `linuxdeploy`, the AppImage plugin and the AppRun runtime from
+GitHub into `~/.cache/tauri` on first use. Those downloads are a build-time supply-chain input:
+the workflow fetches them at build time over HTTPS, and they are not committed.
+
+## Verification status
+
+| Check | Fedora 44 (this host) | Debian 13 (container) |
+|---|---|---|
+| Package builds | yes (`rpmbuild` present) | yes (deb built on Fedora, no `dpkg-deb` needed) |
+| Metadata and dependency list | inspected, real install resolves | `apt-get install -s` resolves |
+| Install | yes (clean container) | simulation only |
+| Upgrade over existing package | yes (container, same version reinstalled) | not tested |
+| Removal keeps user data | yes (container) | not tested |
+| Desktop entry validity | `desktop-file-validate` | not tested |
+| Launch from package | not yet (needs a desktop session) | no |
+| File dialogs, print/PDF, spell check from package | not yet | no |
+| AppImage launch | yes, from the build directory | — |
+
+Runtime compatibility is claimed only where a package was installed and launched. Everything else
+is marked unverified in the README table.
+
+## Known limitations
+
+- The AppImage needs the host's WebKitGTK 4.1 runtime; it is not portable to distributions without it.
+- The package is named `li-note` while the file names are `LiNote-…` (Tauri's derivation).
+- Downgrades are unsupported: an older build refuses a database written by a newer schema. Take a
+  backup before downgrading.
+- No signature or provenance is attached yet; verify checksums and use only the official release page.
+- ARM64 has no build, package or runtime validation and is not advertised.

@@ -31,15 +31,10 @@ interface MenuFactoryOptions {
   readonly onReplace: () => void;
   readonly onFindNext: () => void;
   readonly onFindPrevious: () => void;
-  readonly spellEnabled: boolean;
-  readonly spellAvailable: boolean;
-  readonly onOpenSpellSettings: () => void;
-  readonly onToggleSpell: () => void;
   readonly onPrint: () => void;
   readonly onExportPdf: () => void;
   readonly onBackup: () => void;
   readonly onRestore: () => void;
-  readonly onOpenAppearance: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly canUndo: boolean;
@@ -48,6 +43,8 @@ interface MenuFactoryOptions {
   readonly onZoomOut: () => void;
   readonly onZoomReset: () => void;
   readonly zoom: number;
+  readonly onOpenAbout: () => void;
+  readonly onCheckForUpdates: () => void;
 }
 
 function disabledItem(id: string, label: string, shortcut?: string): MenuItemDefinition {
@@ -75,11 +72,11 @@ function separator(id: string): MenuSeparatorDefinition {
 }
 
 /**
- * The bar carries only menus whose actions exist: File, Edit, View and Help. A
- * placeholder menu (all-disabled Format, or a Tools menu holding one feature) adds
- * noise to a notepad, so spell checking sits in Edit beside the editing actions.
- * Items that are not implemented yet stay visible but disabled, never pretending
- * to work.
+ * The bar carries only menus whose actions exist: File, Edit, View and Help.
+ * Application-wide preferences (appearance, default mode, row numbers, spelling)
+ * live in the cogwheel settings panel instead, so a document menu never mixes
+ * writing actions with settings. Items that are not implemented yet stay visible
+ * but disabled, never pretending to work.
  */
 export function createMenuDefinitions({
   onNewTab,
@@ -92,15 +89,10 @@ export function createMenuDefinitions({
   onReplace,
   onFindNext,
   onFindPrevious,
-  spellEnabled,
-  spellAvailable,
-  onOpenSpellSettings,
-  onToggleSpell,
   onPrint,
   onExportPdf,
   onBackup,
   onRestore,
-  onOpenAppearance,
   onUndo,
   onRedo,
   canUndo,
@@ -109,6 +101,8 @@ export function createMenuDefinitions({
   onZoomOut,
   onZoomReset,
   zoom,
+  onOpenAbout,
+  onCheckForUpdates,
 }: MenuFactoryOptions): MenuDefinition[] {
   return [
     {
@@ -174,30 +168,12 @@ export function createMenuDefinitions({
           shortcut: 'Shift+F3',
           disabled: !hasActiveNote,
         }),
-        separator('edit-separator-3'),
-        // Spell checking lives here rather than in a Tools menu: the bar keeps only
-        // the menus whose actions exist, and the language/writing settings belong
-        // beside the other editing actions.
-        actionItem(
-          'edit-spell-toggle',
-          spellEnabled ? 'Disable spell checking' : 'Enable spell checking',
-          onToggleSpell,
-          { disabled: !spellAvailable && !spellEnabled },
-        ),
-        actionItem('edit-spell-settings', 'Spell check settings…', onOpenSpellSettings),
       ],
     },
     {
       id: 'view',
       label: 'View',
       entries: [
-        {
-          kind: 'item',
-          id: 'view-appearance',
-          label: 'Appearance…',
-          onSelect: onOpenAppearance,
-        },
-        separator('view-separator-1'),
         actionItem('view-zoom-in', 'Zoom in', onZoomIn, { shortcut: 'Ctrl++' }),
         actionItem('view-zoom-out', 'Zoom out', onZoomOut, { shortcut: 'Ctrl+-' }),
         actionItem('view-zoom-reset', `Reset zoom (${zoom}%)`, onZoomReset, {
@@ -212,7 +188,9 @@ export function createMenuDefinitions({
       id: 'help',
       label: 'Help',
       entries: [
-        disabledItem('help-about', 'About LiNote'),
+        actionItem('help-about', 'About LiNote', onOpenAbout),
+        actionItem('help-updates', 'Check for updates…', onCheckForUpdates),
+        separator('help-separator-1'),
         disabledItem('help-shortcuts', 'Keyboard shortcuts', 'F1'),
         disabledItem('help-documentation', 'Documentation'),
       ],

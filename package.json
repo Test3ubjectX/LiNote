@@ -1,8 +1,9 @@
 {
   "name": "linote",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LiNote — a lightweight local-first Linux desktop notepad",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
     "node": ">=22.19"
@@ -19,10 +20,13 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:e2e": "npm run build && playwright test",
+    "test:release": "node --test scripts/release/versions.test.mjs scripts/release/manifest.test.mjs scripts/release/license.test.mjs",
+    "version:check": "node scripts/release/versions.mjs",
+    "version:set": "node scripts/release/versions.mjs --set",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "verify:web": "npm run typecheck && npm run lint && npm run format:check && npm run test:run && npm run build",
+    "verify:web": "npm run version:check && npm run test:release && npm run typecheck && npm run lint && npm run format:check && npm run test:run && npm run build",
     "verify:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "verify": "npm run verify:web && npm run verify:rust"
   },

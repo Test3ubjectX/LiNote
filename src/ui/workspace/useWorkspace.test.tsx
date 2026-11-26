@@ -74,6 +74,16 @@ describe('persistent workspace controller', () => {
     expect(controller.getSnapshot().activeTabId).toBe(tab.id);
   });
 
+  it('opens new tabs in the configured default mode but keeps files in their own', async () => {
+    const { repository } = makeRepository();
+    const controller = await start(repository);
+    controller.setDefaultEditingMode('rich');
+    const tab = await createNote(controller);
+
+    expect(tab.session.mode).toBe('rich');
+    expect(controller.getSnapshot().activeTab?.session.mode).toBe('rich');
+  });
+
   it('autosaves after the configured debounce and not on every edit', async () => {
     const { repository } = makeRepository();
     const controller = await start(repository);

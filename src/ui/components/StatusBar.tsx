@@ -9,6 +9,9 @@ interface StatusBarProps {
   readonly zoom: number;
   readonly saveStatus: SaveStatus;
   readonly saveError?: string;
+  /** Optional detail: hiding it never hides the mode, zoom or save state. */
+  readonly cursorPosition: boolean;
+  readonly wordCount: boolean;
 }
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
@@ -32,6 +35,8 @@ export function StatusBar({
   zoom,
   saveStatus,
   saveError,
+  cursorPosition,
+  wordCount,
 }: StatusBarProps) {
   const state = hasNote ? SAVE_LABEL[saveStatus] : 'No note open';
   const tone = hasNote ? SAVE_TONE[saveStatus] : 'neutral';
@@ -42,11 +47,19 @@ export function StatusBar({
         <span className="status-item status-mode" data-mode={mode}>
           {mode === 'plain' ? 'Plain text' : 'Rich text'}
         </span>
-        <span className="status-item">
-          Ln {statistics.line}, Col {statistics.column}
-        </span>
-        <span className="status-item">Words {statistics.words}</span>
-        <span className="status-item">Characters {statistics.characters}</span>
+        {cursorPosition && (
+          <span className="status-item status-position">
+            Ln {statistics.line}, Col {statistics.column}
+          </span>
+        )}
+        {wordCount && (
+          <>
+            <span className="status-item status-words">Words {statistics.words}</span>
+            <span className="status-item status-characters">
+              Characters {statistics.characters}
+            </span>
+          </>
+        )}
       </div>
       <div className="status-group status-group-end">
         <span className="status-item">UTF-8</span>

@@ -81,9 +81,13 @@ describe('FormattingToolbar', () => {
     render(<Harness initial={createDocumentEditorState(createEmptyDocument())} />);
 
     expect(screen.getByRole('toolbar', { name: 'Formatting' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('title', 'Bold');
+    expect(screen.getByRole('button', { name: 'Bold' })).toHaveAttribute('title', 'Bold (Ctrl+B)');
     expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Insert link' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert link' })).toHaveAttribute(
+      'title',
+      'Insert link (Ctrl+K)',
+    );
+    expect(screen.getByRole('button', { name: 'Clear formatting' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Font family' })).toBeInTheDocument();
     expect(screen.getByLabelText('Text colour')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rich' })).toHaveAttribute('aria-pressed', 'true');
@@ -180,6 +184,7 @@ describe('FormattingToolbar', () => {
     render(<Harness initial={createDocumentEditorState(createEmptyDocument())} mode="plain" />);
 
     expect(screen.getByRole('button', { name: 'Bold' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear formatting' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Font family' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Plain' })).toBeEnabled();
   });
@@ -195,6 +200,32 @@ describe('FormattingToolbar', () => {
     const size = screen.getByRole('combobox', { name: 'Font size' });
     await user.selectOptions(size, '24px');
     expect(size).toHaveValue('24px');
+  });
+
+  it('releases the select after a choice so no focus ring lingers', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={select(createDocumentEditorState(documentWith('bold')), 1, 12)} />);
+
+    const family = screen.getByRole('combobox', { name: 'Font family' });
+    family.focus();
+    expect(family).toHaveFocus();
+
+    await user.selectOptions(family, 'mono');
+    expect(family).not.toHaveFocus();
+  });
+
+  it('clears character formatting from the selection', async () => {
+    const user = userEvent.setup();
+    const initial = select(createDocumentEditorState(documentWith('colour')), 1, 7);
+    render(<Harness initial={initial} />);
+
+    await user.click(screen.getByRole('button', { name: 'Clear formatting' }));
+    await user.click(screen.getByRole('button', { name: 'Text colour' }));
+
+    expect(screen.getByRole('button', { name: 'No text colour' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('applies a text colour from the colour input', () => {

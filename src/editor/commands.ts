@@ -151,6 +151,26 @@ export function clearInlineMark(type: MarkType): Command {
   };
 }
 
+/**
+ * Removes every character mark — bold, italic, underline, strike, link, colours,
+ * highlight and font — from the selection, or from the marks awaiting the next
+ * keystroke at a collapsed cursor. Paragraph style, alignment and lists are
+ * structure rather than character formatting, so they remain.
+ */
+export function clearFormatting(): Command {
+  return (state, dispatch) => {
+    const { from, to, empty } = state.selection;
+    let transaction = state.tr;
+    for (const type of Object.values(markTypes)) {
+      transaction = empty
+        ? transaction.removeStoredMark(type)
+        : transaction.removeMark(from, to, type);
+    }
+    if (dispatch) dispatch(transaction);
+    return true;
+  };
+}
+
 export function setAlignment(align: Alignment): Command {
   return (state, dispatch) => {
     const { from, to, $from } = state.selection;

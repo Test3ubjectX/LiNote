@@ -33,6 +33,24 @@ export interface ValidationStep {
   readonly detail: string;
 }
 
+/**
+ * The result of a notify-only update check. `state` is the only field the UI
+ * branches on; every other field is optional detail for the chosen state.
+ */
+export type UpdateState =
+  'available' | 'current' | 'disabled' | 'unconfigured' | 'throttled' | 'unavailable';
+
+export interface UpdateStatus {
+  readonly state: UpdateState;
+  readonly currentVersion: string;
+  readonly latestVersion: string | null;
+  readonly releaseUrl: string | null;
+  readonly releasedAt: string | null;
+  readonly notes: string | null;
+  readonly message: string | null;
+  readonly newlyNotified: boolean;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -187,6 +205,16 @@ export const backend = {
 
   saveSetting(key: string, value: string): Promise<void> {
     return invoke<void>('save_setting', { key, value });
+  },
+
+  /** Reads the release manifest. Never downloads, installs or executes anything. */
+  checkForUpdate(manual: boolean): Promise<UpdateStatus> {
+    return invoke<UpdateStatus>('check_for_update', { manual });
+  },
+
+  /** Opens an allowlisted release page in the system browser. */
+  openReleaseUrl(url: string): Promise<void> {
+    return invoke<void>('open_release_url', { url });
   },
 
   exitApp(): Promise<void> {

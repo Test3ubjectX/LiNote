@@ -4,6 +4,7 @@ import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { AboutDialog } from './AboutDialog';
 import { BackupRestoreDialog } from './BackupRestoreDialog';
 import { EditorWorkspace } from './EditorWorkspace';
 import { useFileDialogs } from './FileDialogs';
@@ -13,10 +14,10 @@ import { LinkDialog } from '../../editor/view/LinkDialog';
 import { MenuBar } from './MenuBar';
 import { PrintDocument, printHtmlForSession } from './PrintDocument';
 import { SpellContextMenu } from './SpellContextMenu';
-import { SpellcheckDialog } from './SpellcheckDialog';
 import { StatusBar } from './StatusBar';
 import { TabBar } from './TabBar';
 import { UndoToast } from './UndoToast';
+import { UpdateDialog } from './UpdateDialog';
 import { currentLinkHref, removeLink, setLink } from '../../editor/commands';
 import { suggestedPdfFileName } from '../../editor/formats';
 import { displayFileName } from '../../editor/formats';
@@ -35,8 +36,10 @@ import { backend, describeError, isTauriRuntime } from '../../lib/backend';
 import { getPrintService } from '../../lib/printing';
 import { createMenuDefinitions } from '../menus/menuDefinitions';
 import { useFindReplace } from '../find/useFindReplace';
+import { useWritingPreferences } from '../settings/useWritingPreferences';
 import { useSpellPreferences } from '../spell/useSpellPreferences';
 import { useSpellcheck } from '../spell/useSpellcheck';
+import { useUpdateCheck } from '../updates/useUpdateCheck';
 import { useWorkspace } from '../workspace/useWorkspace';
 import type { EditingMode } from '../workspace/useWorkspace';
 import '../styles/controls.css';
@@ -64,14 +67,16 @@ export function ApplicationShell() {
   const fileDialogs = useFileDialogs();
   const workspace = useWorkspace(undefined, { interactions: fileDialogs.interactions });
   const spellPrefs = useSpellPreferences();
+  const writingPrefs = useWritingPreferences();
+  const updates = useUpdateCheck();
   const backupService = useMemo(() => getBackupService(), []);
   const printService = useMemo(() => getPrintService(), []);
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [taskNotice, setTaskNotice] = useState<string | null>(null);
-  const [spellSettingsOpen, setSpellSettingsOpen] = useState(false);
   const [spellMenu, setSpellMenu] = useState<SpellMenuState | null>(null);
   const [restoreCandidate, setRestoreCandidate] = useState<{
     readonly summary: BackupSummary;
@@ -147,9 +152,27 @@ export function ApplicationShell() {
   const visibleNotice = fileDialogs.notice ?? taskNotice ?? workspace.notice;
   const effectiveSpellLanguage = spell.language ?? spellPrefs.language;
 
+  // A native select keeps DOM focus after its popup closes, and WebKitGTK can
+  // leave the focus ring painted until focus moves. Clicking elsewhere should
+  // release it immediately, including when the user dismisses the popup without
+  // choosing a value.
+  useEffect(() => {
+    function releaseSelectFocus(event: PointerEvent) {
+      const active = document.activeElement;
+      if (active instanceof HTMLSelectElement && event.target !== active) active.blur();
+    }
+    document.addEventListener('pointerdown', releaseSelectFocus);
+    return () => document.removeEventListener('pointerdown', releaseSelectFocus);
+  }, []);
+
   useEffect(() => {
     flushAllRef.current = workspace.flushAll;
   }, [workspace.flushAll]);
+
+  // Only future tabs change mode; the note in front of the writer never does.
+  useEffect(() => {
+    if (writingPrefs.loaded) workspace.setDefaultEditingMode(writingPrefs.defaultMode);
+  }, [writingPrefs.loaded, writingPrefs.defaultMode, workspace]);
 
   useEffect(() => {
     if (!printJob) return;
@@ -252,6 +275,17 @@ export function ApplicationShell() {
     ids[index] = swap;
     ids[target] = current;
     void workspace.reorderTabs(ids);
+  }
+
+  function cycleTab(direction: -1 | 1) {
+    const { tabs, activeTabId } = workspace;
+    if (tabs.length < 2) return;
+    const index = tabs.findIndex((tab) => tab.id === activeTabId);
+    if (index < 0) return;
+    const target = tabs[(index + direction + tabs.length) % tabs.length];
+    if (!target) return;
+    resetTransientUi();
+    void workspace.selectTab(target.id);
   }
 
   function handleFindNext() {
@@ -413,6 +447,27 @@ export function ApplicationShell() {
     }
     if (!(event.ctrlKey || event.metaKey)) return;
 
+    if (event.ctrlKey && event.key === ',') {
+      event.preventDefault();
+      resetTransientUi();
+      setSettingsOpen(true);
+      return;
+    }
+    if (event.ctrlKey && event.key === 'Tab') {
+      event.preventDefault();
+      cycleTab(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (event.ctrlKey && event.key === 'PageDown') {
+      event.preventDefault();
+      cycleTab(1);
+      return;
+    }
+    if (event.ctrlKey && event.key === 'PageUp') {
+      event.preventDefault();
+      cycleTab(-1);
+      return;
+    }
     if (event.ctrlKey && event.shiftKey && event.key === 'PageUp') {
       event.preventDefault();
       moveActiveTab(-1);
@@ -529,10 +584,6 @@ export function ApplicationShell() {
       resetTransientUi();
       handleFindPrevious();
     },
-    spellEnabled: spellPrefs.enabled,
-    spellAvailable: spell.available,
-    onOpenSpellSettings: () => setSpellSettingsOpen(true),
-    onToggleSpell: () => spellPrefs.setEnabled(!spellPrefs.enabled),
     onPrint: () => {
       void handlePrint();
     },
@@ -545,7 +596,6 @@ export function ApplicationShell() {
     onRestore: () => {
       void handleRestorePick();
     },
-    onOpenAppearance: () => setAppearanceOpen(true),
     onUndo: () => execute(undo),
     onRedo: () => execute(redo),
     canUndo: richMode && editorState ? undoDepth(editorState) > 0 : false,
@@ -554,6 +604,8 @@ export function ApplicationShell() {
     onZoomOut: workspace.zoomOut,
     onZoomReset: workspace.resetZoom,
     zoom: session?.zoom ?? 100,
+    onOpenAbout: () => setAboutOpen(true),
+    onCheckForUpdates: updates.openDialog,
   });
 
   const findBar = (
@@ -616,8 +668,27 @@ export function ApplicationShell() {
         />
         <MenuBar
           menus={menus}
-          appearanceOpen={appearanceOpen}
-          onAppearanceOpenChange={setAppearanceOpen}
+          settingsOpen={settingsOpen}
+          onSettingsOpenChange={setSettingsOpen}
+          settings={{
+            defaultMode: writingPrefs.defaultMode,
+            onDefaultModeChange: writingPrefs.setDefaultMode,
+            lineNumbers: writingPrefs.lineNumbers,
+            onLineNumbersChange: writingPrefs.setLineNumbers,
+            cursorPosition: writingPrefs.cursorPosition,
+            onCursorPositionChange: writingPrefs.setCursorPosition,
+            wordCount: writingPrefs.wordCount,
+            onWordCountChange: writingPrefs.setWordCount,
+            spellEnabled: spellPrefs.enabled,
+            spellAvailable: spell.available,
+            spellLanguage: effectiveSpellLanguage,
+            spellLanguages: spell.languages,
+            spellGuidance: spell.guidance,
+            onToggleSpell: spellPrefs.setEnabled,
+            onSpellLanguageChange: spellPrefs.setLanguage,
+            updatesEnabled: updates.enabled,
+            onUpdatesEnabledChange: updates.setEnabled,
+          }}
         />
         <FormattingToolbar
           state={editorState ?? null}
@@ -663,6 +734,10 @@ export function ApplicationShell() {
         spellWords={spell.misspelled}
         plainSpellRanges={plainSpellRanges}
         plainEditorRef={plainEditorRef}
+        lineNumbers={writingPrefs.lineNumbers}
+        editorView={editorView}
+        onZoomIn={workspace.zoomIn}
+        onZoomOut={workspace.zoomOut}
         onSpellContextMenu={(details) => {
           void handleSpellContextMenu(details);
         }}
@@ -674,6 +749,8 @@ export function ApplicationShell() {
         zoom={session?.zoom ?? 100}
         saveStatus={session?.saveStatus ?? 'saved'}
         saveError={session?.saveError}
+        cursorPosition={writingPrefs.cursorPosition}
+        wordCount={writingPrefs.wordCount}
       />
       {fileDialogs.element}
       {spellMenu && (
@@ -694,16 +771,15 @@ export function ApplicationShell() {
           onClose={() => setSpellMenu(null)}
         />
       )}
-      {spellSettingsOpen && (
-        <SpellcheckDialog
-          enabled={spellPrefs.enabled}
-          language={effectiveSpellLanguage}
-          languages={spell.languages}
-          available={spell.available}
-          guidance={spell.guidance}
-          onToggle={spellPrefs.setEnabled}
-          onLanguageChange={(language) => spellPrefs.setLanguage(language)}
-          onClose={() => setSpellSettingsOpen(false)}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {updates.open && (
+        <UpdateDialog
+          status={updates.status}
+          checking={updates.checking}
+          error={updates.error}
+          onCheckNow={updates.checkNow}
+          onOpenRelease={updates.openRelease}
+          onClose={updates.close}
         />
       )}
       {restoreCandidate && (

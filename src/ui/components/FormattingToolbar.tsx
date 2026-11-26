@@ -6,6 +6,7 @@ import {
   AlignRight,
   Bold,
   ChevronDown,
+  Eraser,
   Highlighter,
   Italic,
   Link2,
@@ -27,6 +28,7 @@ import { ModeSwitch } from './ModeSwitch';
 import { Separator } from './Separator';
 import { ToolbarButton } from './ToolbarButton';
 import {
+  clearFormatting,
   clearInlineMark,
   currentAlignment,
   currentBlockStyle,
@@ -119,10 +121,12 @@ export function FormattingToolbar({
     icon: ReactNode,
     pressed: boolean | 'mixed',
     onClick: () => void,
+    tooltip?: string,
   ) {
     return (
       <ToolbarButton
         label={label}
+        tooltip={tooltip}
         icon={icon}
         pressed={pressed}
         disabled={disabled}
@@ -144,25 +148,36 @@ export function FormattingToolbar({
           <Bold size={15} aria-hidden="true" />,
           presenceToPressed(active.bold),
           () => run(toggleBold()),
+          'Bold (Ctrl+B)',
         )}
         {toolbarButton(
           'Italic',
           <Italic size={15} aria-hidden="true" />,
           presenceToPressed(active.italic),
           () => run(toggleItalic()),
+          'Italic (Ctrl+I)',
         )}
         {toolbarButton(
           'Underline',
           <Underline size={15} aria-hidden="true" />,
           presenceToPressed(active.underline),
           () => run(toggleUnderline()),
+          'Underline (Ctrl+U)',
         )}
         {toolbarButton(
           'Strikethrough',
           <Strikethrough size={15} aria-hidden="true" />,
           presenceToPressed(active.strike),
           () => run(toggleStrike()),
+          'Strikethrough (Ctrl+Shift+X)',
         )}
+        <ToolbarButton
+          label="Clear formatting"
+          tooltip="Clear formatting"
+          icon={<Eraser size={15} aria-hidden="true" />}
+          disabled={disabled}
+          onClick={() => run(clearFormatting())}
+        />
       </div>
 
       <Separator />
@@ -200,7 +215,7 @@ export function FormattingToolbar({
 
       <Separator />
 
-      <div className="toolbar-group">
+      <div className="toolbar-group typography-group">
         <span className="toolbar-select-wrap select-font">
           <select
             className="toolbar-select"
@@ -210,6 +225,9 @@ export function FormattingToolbar({
             disabled={disabled}
             onChange={(event) => {
               const family = event.target.value;
+              // A toolbar select is a one-shot control: keep DOM focus off it so
+              // WebKitGTK does not leave a focus ring behind after the menu closes.
+              event.currentTarget.blur();
               if (!family) run(clearInlineMark(markTypes.fontFamily));
               else run(setInlineMark(markTypes.fontFamily, { family }));
             }}
@@ -237,6 +255,7 @@ export function FormattingToolbar({
             disabled={disabled}
             onChange={(event) => {
               const size = event.target.value;
+              event.currentTarget.blur();
               if (!size) run(clearInlineMark(markTypes.fontSize));
               else run(setInlineMark(markTypes.fontSize, { size }));
             }}
@@ -264,6 +283,7 @@ export function FormattingToolbar({
             disabled={disabled || active.inList}
             onChange={(event) => {
               const value = event.target.value;
+              event.currentTarget.blur();
               if (value === 'normal' || value === 'h1' || value === 'h2' || value === 'h3') {
                 run(setBlockStyle(value));
               }
@@ -298,6 +318,7 @@ export function FormattingToolbar({
           <Link2 size={15} aria-hidden="true" />,
           presenceToPressed(active.link),
           onOpenLink,
+          'Insert link (Ctrl+K)',
         )}
       </div>
 

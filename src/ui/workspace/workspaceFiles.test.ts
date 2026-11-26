@@ -7,6 +7,7 @@ import {
 } from '../../editor/model/document';
 import type { Node as PMNode } from 'prosemirror-model';
 import { FileOperationError } from '../../lib/files';
+import type { FileFormat } from '../../editor/formats';
 import type {
   FileService,
   FileMetadata,
@@ -35,6 +36,7 @@ class FakeFileService implements FileService {
   readonly files = new Map<string, FakeFile>();
   readonly openQueue: Array<string | null> = [];
   readonly saveQueue: Array<string | null> = [];
+  readonly saveRequests: Array<{ name: string; format: FileFormat }> = [];
   readonly writes: string[] = [];
   holdWrite = false;
   private releaseWrite: (() => void) | null = null;
@@ -60,10 +62,10 @@ class FakeFileService implements FileService {
     return this.openQueue.shift() ?? null;
   }
 
-  async pickSaveFile(): Promise<string | null> {
+  async pickSaveFile(suggestedName: string, format: FileFormat): Promise<string | null> {
+    this.saveRequests.push({ name: suggestedName, format });
     return this.saveQueue.shift() ?? null;
   }
-
   async readFile(path: string): Promise<ReadFileResult> {
     const file = this.files.get(path);
     const metadata = this.metadata(path);
@@ -355,6 +357,31 @@ describe('external file workflows', () => {
     expect(restored?.title).toBe('hello.md');
     expect(restored?.session.external?.path).toBe('/tmp/hello.md');
     expect(restored?.session.externalDirty).toBe(false);
+  });
+
+  it('defaults Save As to TXT while the note is in plain mode', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+    await createNote(controller);
+
+    service.saveQueue.push('/tmp/plain-default.txt');
+    expect(await controller.saveActiveTab(true)).toBe(true);
+    expect(service.saveRequests.at(-1)).toEqual({ name: 'Untitled note.txt', format: 'txt' });
+  });
+
+  it('defaults Save As to Markdown while the note is in rich mode', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+    await createNote(controller);
+    controller.switchMode('rich');
+
+    service.saveQueue.push('/tmp/rich-default.md');
+    expect(await controller.saveActiveTab(true)).toBe(true);
+    expect(service.saveRequests.at(-1)).toEqual({ name: 'Untitled note.md', format: 'md' });
   });
 
   it('warns before TXT export, keeps formatting internally, and writes no markers', async () => {

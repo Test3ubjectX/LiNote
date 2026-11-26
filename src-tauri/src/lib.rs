@@ -2,6 +2,7 @@ mod backup;
 mod file_io;
 mod printing;
 mod spell;
+mod update;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -325,6 +326,113 @@ fn load_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, String>,
 fn save_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
     let mut store = lock_store(&state)?;
     store.save_setting(&key, &value).map_err(store_error)
+}
+
+// ----- Update notification (never installation) -----
+
+const UPDATE_ENABLED_KEY: &str = "updates.enabled";
+const UPDATE_LAST_CHECKED_KEY: &str = "updates.lastCheckedAt";
+const UPDATE_LAST_NOTIFIED_KEY: &str = "updates.lastNotifiedVersion";
+
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn updates_enabled(settings: &BTreeMap<String, String>) -> bool {
+    !matches!(
+        settings.get(UPDATE_ENABLED_KEY).map(String::as_str),
+        Some("false") | Some("0")
+    )
+}
+
+/// Checks the release manifest and reports whether a newer version exists. It only
+/// ever reads JSON: nothing is downloaded, installed or executed, and no document
+/// data leaves the application.
+#[tauri::command]
+async fn check_for_update(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    manual: bool,
+) -> Result<update::UpdateStatus, String> {
+    let current = app.package_info().version.to_string();
+    let manifest_url = match update::manifest_url() {
+        Some(url) => url,
+        None => return Ok(update::UpdateStatus::unconfigured(&current)),
+    };
+    let settings = {
+        let store = lock_store(&state)?;
+        store.load_settings().map_err(store_error)?
+    };
+    if !manual && !updates_enabled(&settings) {
+        return Ok(update::UpdateStatus::disabled(&current));
+    }
+    if !manual {
+        let now = now_millis();
+        let last_checked = settings
+            .get(UPDATE_LAST_CHECKED_KEY)
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(0);
+        // A missing, future (clock changed) or old-enough timestamp means a check is due.
+        let due = last_checked <= 0
+            || last_checked > now
+            || now.saturating_sub(last_checked) >= update::MIN_CHECK_INTERVAL_MS;
+        if !due {
+            return Ok(update::UpdateStatus::throttled(&current));
+        }
+    }
+
+    let fetch_url = manifest_url.clone();
+    let fetched = tauri::async_runtime::spawn_blocking(move || update::fetch_manifest(&fetch_url))
+        .await
+        .map_err(|_| "The update check was interrupted.".to_string())?;
+    let mut status = match fetched {
+        Ok(body) => update::status_for_body(&current, &manifest_url, &body),
+        Err(message) => update::UpdateStatus::unavailable_for(&current, message),
+    };
+
+    let mut store = lock_store(&state)?;
+    store
+        .save_setting(UPDATE_LAST_CHECKED_KEY, &now_millis().to_string())
+        .map_err(store_error)?;
+    if status.state == update::UpdateState::Available {
+        if let Some(latest) = status.latest_version.clone() {
+            let last_notified = store
+                .get_setting(UPDATE_LAST_NOTIFIED_KEY)
+                .map_err(store_error)?;
+            if last_notified.as_deref() != Some(latest.as_str()) {
+                status.newly_notified = true;
+                store
+                    .save_setting(UPDATE_LAST_NOTIFIED_KEY, &latest)
+                    .map_err(store_error)?;
+            }
+        }
+    }
+    Ok(status)
+}
+
+/// Opens the release page in the user's browser. The URL must be HTTPS and sit on
+/// the same host as the configured manifest, so a tampered manifest cannot turn
+/// this into a launcher for arbitrary sites. No shell is involved.
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    let manifest_url = update::manifest_url().ok_or_else(|| {
+        "Update checking is not configured in this build, so there is no release page to open."
+            .to_string()
+    })?;
+    if !update::release_url_allowed(&url, &manifest_url) {
+        return Err("Only the official release page can be opened.".to_string());
+    }
+    std::process::Command::new("xdg-open")
+        .arg(&url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "The release page could not be opened in a browser.".to_string())
 }
 
 // ----- Spell checking -----
@@ -833,6 +941,8 @@ pub fn run() {
             repair_workspace,
             load_settings,
             save_setting,
+            check_for_update,
+            open_release_url,
             spell_languages,
             spell_set_language,
             spell_check,

@@ -1,0 +1,49 @@
+<!-- LiNote application icon: two stacked sheets with a ribbon marker.
+     Original artwork for this project (no third-party glyph); see README.md.
+     Kept in sync with src/ui/components/AppMark.tsx by AppMark.test.tsx. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="linote-paper" x1="22" y1="13" x2="52" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffaf1" />
+      <stop offset="0.55" stop-color="#f4e5d0" />
+      <stop offset="1" stop-color="#e2cbb0" />
+    </linearGradient>
+    <linearGradient id="linote-back" x1="9" y1="7" x2="45" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c06531" />
+      <stop offset="1" stop-color="#8f4518" />
+    </linearGradient>
+    <linearGradient id="linote-ribbon" x1="40" y1="13" x2="48" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2a471" />
+      <stop offset="1" stop-color="#c2612c" />
+    </linearGradient>
+    <filter id="linote-shadow" x="-30%" y="-25%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.1" flood-color="#3a1b06" flood-opacity="0.35" />
+    </filter>
+  </defs>
+  <g filter="url(#linote-shadow)">
+    <path
+      d="M16 7H41A4 4 0 0 1 45 11V47A4 4 0 0 1 41 51H16A4 4 0 0 1 12 47V11A4 4 0 0 1 16 7Z"
+      fill="url(#linote-back)"
+      stroke="#2b2119"
+      stroke-width="2.6"
+      stroke-linejoin="round"
+      transform="rotate(-6 28.5 29)"
+    />
+    <path
+      d="M24 13H48A4 4 0 0 1 52 17V53A4 4 0 0 1 48 57H24A4 4 0 0 1 20 53V17A4 4 0 0 1 24 13Z"
+      fill="url(#linote-paper)"
+      stroke="#2b2119"
+      stroke-width="2.8"
+      stroke-linejoin="round"
+    />
+    <path d="M26 30h17" stroke="#2b2119" stroke-width="3" stroke-linecap="round" />
+    <path d="M26 38h12" stroke="#2b2119" stroke-width="3" stroke-linecap="round" />
+    <path
+      d="M40 13h8v14l-4-3.4-4 3.4Z"
+      fill="url(#linote-ribbon)"
+      stroke="#2b2119"
+      stroke-width="2.6"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

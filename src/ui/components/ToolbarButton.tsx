@@ -6,15 +6,23 @@ interface ToolbarButtonProps {
   readonly icon: ReactNode;
   readonly pressed?: boolean | 'mixed';
   readonly disabled?: boolean;
+  readonly tooltip?: string;
   readonly onClick?: () => void;
 }
 
 /** A compact stateful control in the formatting toolbar. */
-export function ToolbarButton({ label, icon, pressed, disabled, onClick }: ToolbarButtonProps) {
+export function ToolbarButton({
+  label,
+  icon,
+  pressed,
+  disabled,
+  tooltip,
+  onClick,
+}: ToolbarButtonProps) {
   return (
     <IconButton
       label={label}
-      tooltip={label}
+      tooltip={tooltip ?? label}
       className="toolbar-button"
       aria-pressed={pressed}
       disabled={disabled}

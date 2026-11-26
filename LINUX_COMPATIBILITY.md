@@ -18,6 +18,17 @@ does not prove a working WebView, print pipeline or dictionary.
 “Expected” means the distribution ships the required libraries at compatible
 versions but LiNote was not built or run there during Phase 6.
 
+## Packages (Phase 7)
+
+| Format | Built on | Metadata / dependency resolution | Installed and launched |
+|---|---|---|---|
+| RPM `LiNote-0.1.0-1.x86_64.rpm` | Fedora 44 host, `rpmbuild` | Real install in a clean `fedora:44` container resolved `webkit2gtk4.1` and `gtk3`; desktop entry validates with `desktop-file-validate` | Install, reinstall (upgrade path) and removal verified in that container; **launch from the installed package not yet run** |
+| DEB `LiNote_0.1.0_amd64.deb` | Fedora 44 host (Tauri builds the archive itself) | `apt-get install -s` on Debian 13 resolves `libwebkit2gtk-4.1-0` and `libgtk-3-0` | Not installed or launched |
+| AppImage `LiNote_0.1.0_amd64.AppImage` | Fedora 44 host with `linuxdeploy` 07333c6 | Bundles GTK but **not** WebKitGTK | Started from the build directory on Fedora 44 Wayland with a temporary `XDG_DATA_HOME`; created its database and ran |
+
+The AppImage is therefore not portable to a system without WebKitGTK 4.1, and the
+packages are not claimed to be runtime-verified on Debian.
+
 ## Required runtime libraries (x86_64)
 
 Confirmed from `ldd target/release/linote` on Fedora 44; every dependency resolved.
@@ -115,6 +126,8 @@ Inside `debian:trixie` (rootless podman, amd64):
 | `ldd` on the release binary | PASS — 155 libraries, 0 missing |
 | `npm run test:run` (Vitest) | FAIL — Debian's Node 20.19 is below Vitest's requirement; not a LiNote defect |
 | Playwright / GUI / printing / dictionaries at runtime | Not run (no display in the container) |
+| `apt-get install -s ./LiNote_0.1.0_amd64.deb` (Phase 7) | PASS — dependency list resolves; no package installed |
+| Package installation and launch (Phase 7) | Not run — requires a Debian desktop session |
 
 ## Reporting a compatibility problem
 

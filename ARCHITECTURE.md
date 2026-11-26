@@ -147,6 +147,7 @@ The Tauri layer maps these to camelCase commands. The frontend's `WorkspaceRepos
 | Pending autosaves | Controller debounce timers + per-note promise chain |
 | Close retention / Undo stack | SQLite `pending_closes` + controller toast state |
 | Appearance | `appearanceService`; SQLite `settings.appearance` with local mirror |
+| Update check | `useUpdateCheck` + Rust `update` module; no document data, preferences in `settings.updates.*` |
 
 The frontend may display unsaved in-memory state, but the UI only reports **Saved** after the repository promise resolves. SQLite is the durable authority.
 
@@ -225,6 +226,14 @@ PDF export uses the same DOM through WebKitGTK's `PrintOperation` with an `outpu
 Backups use a ZIP container with `manifest.json` and `linote.db`. The database is copied with SQLite's online backup API while the store lock is held; the archive manifest carries the format identifier, format version, timestamp, app version, schema version, SHA-256, and byte size. Creation validates the generated archive before renaming it into place with `0600` permissions.
 
 Restore accepts only `formatVersion: 1`, a schema no newer than the build, exactly the expected entries, no symlinks, bounded uncompressed sizes, and a matching checksum. The database is extracted into a private staging directory, migrated if older, and integrity-checked. The live database is copied to `linote.db.pre-restore` and a `restore.pending` marker is written before the SQLite backup API replaces its contents. A failed copy is rolled back from the safety copy. Startup checks an interrupted marker and prefers the safety copy when the live database is missing or corrupt. Successful restore reloads the WebView so all repositories and sessions reinitialise. No merge path exists.
+
+### Update notification (Phase 7)
+
+`src-tauri/src/update.rs` owns the whole network surface for updates. It resolves one manifest URL (`LINOTE_UPDATE_MANIFEST_URL`, compiled in by the release workflow or supplied at runtime for verification), fetches it with a blocking `reqwest` client on a `spawn_blocking` thread, and validates `schema == 1`, a semver version and an HTTPS release URL on the manifest's host. The body is capped at 64 KiB and the request at 8 s. Versions are compared with the `semver` crate, so prereleases sort correctly.
+
+The command `check_for_update(manual)` returns a state (`available`, `current`, `disabled`, `unconfigured`, `throttled`, `unavailable`) rather than an error for network and metadata failures, so the UI can stay quiet on a background check. Automatic checks are limited to once per day using `updates.lastCheckedAt`; a release is announced once using `updates.lastNotifiedVersion`; `updates.enabled = false` turns automatic checks off. The dialog (`UpdateDialog`) shows installed and available versions, release notes, a link and the switch, and offers no install action.
+
+Release links never reach the webview or a shell: the `open_release_url` command re-validates the URL against the manifest host and spawns `xdg-open` directly. This keeps the Tauri capability set and the production CSP unchanged.
 
 ### External save workflow
 
@@ -322,6 +331,8 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - Every storage failure is mapped to user-facing text by `StoreError::user_message()`, and the frontend normalises `Error`, string and `{ message }` rejections through `describeError`; no SQLite internals reach the interface (D-046). A workspace that fails to load shows an alert instead of an empty state.
 - `zip` is pinned to 9.x; the 2.6.x advisories do not apply to LiNote's non-`extract()` usage, but the upgrade removes them (SECURITY_AUDIT.md).
 - Note content is never logged.
+- Update checking reads one HTTPS JSON manifest, never downloads or executes code, and sends no note text, filenames or identifiers (D-054). The manifest host must match the release link host, and the fetch is bounded in size and time. With no configured address the feature makes no request. `open_release_url` accepts only a validated host and spawns `xdg-open` without a shell, so the capability list stays `core:default` plus window management.
+- Release packages install no scripts and no file associations; user data lives outside the package and is untouched by install, upgrade or removal (D-052). Release integrity rests on SHA-256 checksums until signing is configured (D-053).
 
 ## Testing and performance
 

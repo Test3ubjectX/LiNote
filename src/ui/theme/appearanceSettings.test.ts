@@ -25,9 +25,9 @@ function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
 }
 
 describe('appearance settings', () => {
-  it('uses light and muted orange as the defaults', () => {
+  it('follows the system theme with the muted orange accent by default', () => {
     expect(parseAppearancePreferences(null)).toEqual(DEFAULT_APPEARANCE);
-    expect(DEFAULT_APPEARANCE.mode).toBe('light');
+    expect(DEFAULT_APPEARANCE.mode).toBe('system');
     expect(DEFAULT_APPEARANCE.accent).toBe('orange');
   });
 
@@ -49,7 +49,7 @@ describe('appearance settings', () => {
     const parsed = parseAppearancePreferences(
       JSON.stringify({ mode: 'purple', accent: 'violet', customAccent: 'not-a-colour' }),
     );
-    expect(parsed.mode).toBe('light');
+    expect(parsed.mode).toBe('system');
     expect(parsed.accent).toBe('violet');
     expect(parsed.customAccent).toBe(DEFAULT_APPEARANCE.customAccent);
   });

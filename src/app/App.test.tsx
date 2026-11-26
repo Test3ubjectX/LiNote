@@ -251,7 +251,7 @@ describe('LiNote application shell', () => {
     const user = userEvent.setup();
     await renderReady();
 
-    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     await user.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement.dataset['theme']).toBe('dark');
 
@@ -268,7 +268,7 @@ describe('LiNote application shell', () => {
     const user = userEvent.setup();
     await renderReady();
 
-    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     await user.click(screen.getByRole('radio', { name: 'System' }));
 
     expect(document.documentElement.dataset['theme']).toBe('light');
@@ -289,7 +289,7 @@ describe('LiNote application shell', () => {
 
     fireEvent.keyDown(shell, { key: 's', ctrlKey: true });
     await waitFor(() => expect(service.pickSaveFile).toHaveBeenCalledTimes(1));
-    expect(service.pickSaveFile).toHaveBeenLastCalledWith(expect.stringMatching(/\.md$/), 'md');
+    expect(service.pickSaveFile).toHaveBeenLastCalledWith(expect.stringMatching(/\.txt$/), 'txt');
 
     fireEvent.keyDown(shell, { key: 's', ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(service.pickSaveFile).toHaveBeenCalledTimes(2));
@@ -432,7 +432,7 @@ describe('LiNote application shell', () => {
     const user = userEvent.setup();
     await renderReady();
 
-    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     const colourInput = screen.getByLabelText('Custom accent colour');
     fireEvent.change(colourInput, { target: { value: '#00aa66' } });
 

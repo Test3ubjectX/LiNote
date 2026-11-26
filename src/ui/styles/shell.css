@@ -1,5 +1,6 @@
 .app-shell {
   background: var(--bg-app);
+  border-radius: var(--radius-window);
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -246,14 +247,77 @@
 .editor-scroll {
   height: 100%;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 
-/* The note is the application: it fills the editor region edge to edge, with only
-   a small inset so text does not touch the window or the scrollbar. */
+/* WebKitGTK hides overlay scrollbars until the pointer moves. Explicit styling
+   gives the note a permanent, visible scrollbar, so long documents are clearly
+   scrollable and the thumb shows the reading position. */
+.editor-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.editor-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.editor-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  min-height: 36px;
+}
+
+.editor-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 70%, transparent);
+  background-clip: content-box;
+}
+
+/* Firefox and other engines without the WebKit pseudo-elements. */
+@supports not selector(::-webkit-scrollbar) {
+  .editor-scroll {
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+/* Row numbers reserve a gutter; the rich overlay draws in that gutter. */
+.editor-surface[data-line-numbers='true'] {
+  --line-gutter: 40px;
+}
+
+.editor-surface[data-line-numbers='true'] .rich-text-surface {
+  padding-left: var(--line-gutter);
+}
+
+.rich-line-numbers {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  inset: 0 auto 0 0;
+  pointer-events: none;
+  position: absolute;
+  text-align: right;
+  width: calc(var(--space-5) + var(--line-gutter) - 20px);
+  z-index: 2;
+}
+
+.rich-line-numbers span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+/* The note is the application: it fills the editor region edge to edge, with a
+   single inset on all sides so text stops level with the scrollbar and the
+   status bar rather than short of them. */
 .editor-surface {
   margin: 0;
   min-height: 100%;
-  padding: var(--space-4) var(--space-5) 72px;
+  padding: var(--space-4) var(--space-5) var(--space-5);
   width: 100%;
 }
 
@@ -380,8 +444,8 @@
 }
 
 @media (max-width: 560px) {
-  .status-group .status-item:nth-child(2),
-  .status-group .status-item:nth-child(3) {
+  .status-position,
+  .status-words {
     display: none;
   }
 }

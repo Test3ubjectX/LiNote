@@ -228,7 +228,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 **Reason:** A warm, low-saturation orange suits a notepad, each theme gets a legible accent, and the mark restores the window identity the title bar used to carry.
 
-**Consequences:** New installs and reset defaults start orange; stored preferences are not migrated, so an existing custom colour stays until the user changes it. The glyph and colour exist twice (`notepad-text.svg`, `AppMark.tsx`) and are kept in sync by a test. The taskbar icon needs a desktop entry naming the icon (`Icon=linote-orange` in the development entry) because Wayland takes the icon from the compositor's app-id lookup.
+**Consequences:** New installs and reset defaults start orange; stored preferences are not migrated, so an existing custom colour stays until the user changes it. The glyph and colour exist twice (`notepad-text.svg`, `AppMark.tsx`) and are kept in sync by a test. The taskbar icon needs a desktop entry naming the icon (`Icon=linote-orange` in the development entry) because Wayland takes the icon from the compositor's app-id lookup. The icon artwork and its file names here were superseded by D-059; the orange accent decision still stands.
 
 ## D-050 — The menu bar keeps only real menus, and the app icon is bevelled
 
@@ -242,7 +242,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 **Reason:** A notepad's menu bar should list only what works, and spell checking is an editing concern that belongs beside the other Edit actions. Depth from shapes survives every renderer and keeps the glyph crisp down to 16 px, where the tab-strip mark is drawn.
 
-**Consequences:** No menu entry is lost. Any future spell-check entry must be added to Edit, not to a new Tools menu. The glyph exists twice (`notepad-text.svg`, `AppMark.tsx`) in three layers each; `AppMark.test.tsx` compares the distinct paths, the bevel transforms and the gradient stops against the packaged vector. Heavier bevel offsets must be checked at 16 px and 32 px first.
+**Consequences:** No menu entry is lost. Any future spell-check entry must be added to Edit, not to a new Tools menu. The glyph exists twice (`notepad-text.svg`, `AppMark.tsx`) in three layers each; `AppMark.test.tsx` compares the distinct paths, the bevel transforms and the gradient stops against the packaged vector. Heavier bevel offsets must be checked at 16 px and 32 px first. The menu decision stands; the icon recipe and files were superseded by D-059.
 
 ## D-051 — A rounder, quieter interface: one surface, pill chips, space instead of rules
 
@@ -257,3 +257,115 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** A notepad should let the note lead. Removing fills and rules gives the writing surface the contrast, while pills and space carry the structure. The change is almost entirely tokens and CSS, so behaviour, keyboard flow and the existing tests stay intact.
 
 **Consequences:** Component radii and row heights now come from the token scale; a one-off radius or height in a component is a review finding. The Help-menu regression is covered by a geometry test. Chrome no longer draws its own boundaries, so new regions must be separated by spacing or tone rather than adding a border back. Density is unchanged: the toolbar grew 2 px and the tab strip 2 px, while the tabs themselves are shorter. Window corners stay square on purpose.
+
+## D-052 — Three Linux packages, one identity, honest support labels
+
+**Status:** Accepted (Phase 7 scope approved by the product owner); the licence is superseded by D-057.
+
+**Context:** Phase 7 asked for a verifiable install and upgrade experience without inventing a repository owner, a licence or a publisher. The only runtime evidence available is Fedora 44 KDE Wayland on x86_64; Debian 13 exists only as a headless container.
+
+**Decision:** Build RPM, DEB and AppImage from the same source with `bundle.targets = ["deb", "rpm", "appimage"]`. Keep the identifier `dev.linote.app` and the binary `linote`; accept the package name `li-note` that Tauri derives from the product name, while release files stay product-cased. Publish architecture `x86_64` only. Declare no file associations, because command-line arguments are ignored. Declare `License: Proprietary` (no licence chosen; the field is required) and use the repository's own Git identity as publisher/maintainer. *(The licence is now `GPL-3.0-or-later`; see D-057.)* Label every platform as verified, build-tested or unverified in the README and [RELEASE.md](RELEASE.md), and never infer runtime support from a successful build.
+
+**Alternatives:** Keep only RPM and DEB (rejected by the product owner); a self-contained AppImage claim (rejected: WebKitGTK cannot be bundled and remains a host requirement); lowercasing the product name to get a `linote` package (rejected: the product is LiNote); inventing a publisher or picking a licence (forbidden); declaring `.txt`/`.md` associations (rejected: the app would open empty).
+
+**Reason:** Three formats cover package-manager users and portable use. Refusing to guess the owner and the licence keeps the release truthful; the workflow derives the repository address from the repository it runs in, so no placeholder URL enters the source.
+
+**Consequences:** Package metadata needs revisiting when a licence and a project identity are chosen. ARM64 stays unadvertised until built and launched. The AppImage carries a documented host dependency. The package name (`li-note`) and file names (`LiNote-…`) differ, and the installer encodes both.
+
+## D-053 — Checksums now, signing later
+
+**Status:** Accepted.
+
+**Context:** There is no signing key, no repository remote and no release history. Generating or storing a private key was out of scope.
+
+**Decision:** Every release ships `SHA256SUMS` generated from the package files, and the installer verifies it before offering to install. No signatures, no key material, nothing committed that could sign. When a signing identity exists, signing is added as signed manifests or GitHub build-provenance attestations produced by the release workflow.
+
+**Alternatives:** Require signatures before the first release (rejected: needs key generation, publication, rotation and revocation first, and the user approved checksums now); ship no integrity data (rejected: no detection of truncation or substitution); sign with a key held in the repository (forbidden).
+
+**Reason:** Checksums catch corruption and accidental substitution today and are honest about their limits, while leaving a clear path to authenticity.
+
+**Consequences:** The README and [RELEASE.md](RELEASE.md) state that checksums do not prove the publisher. A published checksum is only as trustworthy as the release page it came from.
+
+## D-054 — Update checking is a static manifest, never an updater
+
+**Status:** Accepted (notify-only checking approved by the product owner).
+
+**Context:** No update checker existed. Tauri's updater plugin is built around downloading and installing signed artifacts, and GitHub's Releases API is rate-limited without authentication.
+
+**Decision:** Publish a static `update.json` next to the release assets and fetch it from Rust over HTTPS. The manifest URL comes from `LINOTE_UPDATE_MANIFEST_URL` at build time (the release workflow sets it from the repository) with a runtime override for verification; without an HTTPS value the feature reports "not configured". Validate `schema == 1`, semver, and a release URL on the manifest's own host; cap the body at 64 KiB and the timeout at 8 s. Compare with the `semver` crate, including prerelease ordering. Check at most once a day with `updates.enabled`, announce a version once with `updates.lastNotifiedVersion`, and expose the result in Help → Check for updates…. The release link opens through a Rust command that accepts only that validated host and spawns `xdg-open` with no shell. Nothing is downloaded, installed or executed, no CSP rule is widened, and no note data or identifier leaves the app.
+
+**Alternatives:** GitHub Releases API (rejected: unauthenticated rate limit and payload churn); the Tauri updater plugin in check-only mode (rejected: adds a download/install path and signature configuration that a notify-only feature does not need); fetching from the webview (rejected: requires widening `connect-src`); telemetry-style ping (forbidden).
+
+**Reason:** One small, strictly validated file is the smallest mechanism that satisfies the requirement, keeps the network behaviour auditable in one Rust module, and leaves the application fully usable offline or when the service is down.
+
+**Consequences:** A release must upload `update.json`; the workflow does. The feature is inert until an address is configured. `updates.enabled`, `updates.lastCheckedAt` and `updates.lastNotifiedVersion` join the settings table, so the key/limit rules in `validate_setting` apply. Changing the manifest host also changes which release links may be opened.
+
+## D-055 — One command surface for About and updates, no new capabilities
+
+**Status:** Accepted.
+
+**Context:** Help held only disabled placeholders. Diagnostics needed the installed version and data location, and the update check needed somewhere to live.
+
+**Decision:** Enable **Help → About LiNote** (version, data folder, schema from the existing `app_info` command) and add **Help → Check for updates…**, keeping the shortcut and documentation placeholders disabled. Both dialogs follow the existing `file-dialog` pattern. Link opening and the update fetch are ordinary Tauri commands, so `capabilities/default.json` is unchanged and the frontend still owns no filesystem, shell or network access.
+
+**Alternatives:** Add `tauri-plugin-opener` and a URL capability (rejected: one narrow Rust command with a host allowlist is smaller and needs no capability grant); put diagnostics on the status bar (rejected: too much detail for a status line); add a general settings surface (rejected: two preferences do not justify one).
+
+**Reason:** Support questions start with "which version and where is my data", and the update dialog needs a home; both fit the existing dialog and command patterns without widening the security surface.
+
+**Consequences:** The Help menu is no longer a list of placeholders. `MenuBar.test` covers the two new actions, and the all-disabled-menu focus behaviour is tested with a synthetic menu instead of Help. Adding another diagnostics field means extending `AppInfo` and `AboutDialog`.
+
+## D-056 — The writing surface follows the writing mode and the desktop
+
+**Status:** Accepted (requested after the Phase 7 review).
+
+**Context:** Four small behaviours worked against the writing flow: the “Saved …” notice stayed until dismissed, Save As proposed Markdown for every temporary note (including plain-mode ones), the default theme was light rather than the desktop's choice, and the plain-mode textarea had a fixed minimum height with `overflow: hidden`, so lines below the fold were clipped and the window showed no scrollbar.
+
+**Decision:** Clear informational notices automatically after 5 seconds while keeping Dismiss and leaving error banners alone. Propose the format from the editing mode when a note has no association: plain mode proposes `.txt`, rich mode `.md`, and an existing association still wins. Default the appearance mode to `system`, leaving an explicit stored light or dark choice untouched. Let the plain-textarea grow to its content and scroll the document in `.editor-scroll`, which now has a permanent WebKit-styled scrollbar; use the same 24 px inset on all sides so the last line ends level with the status bar.
+
+**Alternatives:** Keep notices until dismissed (rejected: they cover the note); always propose Markdown (rejected: contradicts plain mode and produces needless formatting-loss prompts when the user picks TXT anyway); migrate stored `light` values to `system` (rejected: cannot distinguish the old default from a deliberate choice); make the textarea itself scroll (`overflow: auto`) (rejected: the note would gain a second scroll position and the rich mode would behave differently); rely on GTK overlay scrollbars (rejected: they are invisible until the pointer moves, so a long note looks truncated).
+
+**Reason:** These rules remove friction without changing stored content or overriding a stored preference. Scrolling one document in one place matches rich mode and keeps the caret, selection and status bar in a single coordinate space.
+
+**Consequences:** The notice timer is presentation-only, so `workspace.notice` still records the message; tests assert the 5-second clear. A stored light/dark setting survives the default change. The plain editor measures with `scrollHeight`, so a font or viewport change re-measures; very large notes are bounded by the existing 32 MiB document cap.
+
+## D-057 — GPL-3.0-or-later, with the licence text in every package
+
+**Status:** Accepted (product decision, 2026-11-26). Supersedes the licence part of D-052.
+
+**Context:** D-052 declared `License: Proprietary` only because no licence had been chosen and RPM requires the field. The product owner has now selected the GNU General Public License, version 3 or later. A GPL application imposes obligations that the packaging and release documentation did not cover: every distributed binary needs the licence text and an offer of corresponding source.
+
+**Decision:** License LiNote under `GPL-3.0-or-later`. Put the verbatim GPL v3 text in [LICENSE](LICENSE) and assert its SHA-256 in the release tests so it cannot drift. Declare the SPDX identifier in `package.json`, `[workspace.package]` in `Cargo.toml` (inherited by both crates) and `bundle.license` in `src-tauri/tauri.conf.json`, with `bundle.licenseFile` pointing at `LICENSE` so the bundler ships the text. Keep the existing repository Git identity as publisher and derive the copyright line from it. State in the About dialog and the README that the application is GPL-3.0-or-later. Document that the tagged tree is the corresponding source, that GitHub's source archives for the tag satisfy the offer when the repository is public, and that a release must never be published from a private tree.
+
+**Alternatives:** MIT or Apache-2.0 (offered, not chosen); `GPL-3.0-only` (rejected: needlessly blocks future licence upgrades and is not what the owner asked for); leaving `Proprietary` (rejected by the owner); a per-file copyright header sweep (rejected: a repository-level LICENSE plus SPDX fields states the same terms without a thousand-line diff); inventing a legal name for the copyright line (forbidden: the existing Git identity is used, and a real name or entity can replace it later).
+
+**Reason:** The chosen licence keeps the application free software while permitting commercial redistribution and AppImage/RPM/DEB packaging. Recording the identifier in every manifest keeps the package metadata, the About dialog and the repository from disagreeing.
+
+**Consequences:** Binary distribution now requires corresponding source; the README and [RELEASE.md](RELEASE.md) state this and the release workflow must only publish from the public tagged tree. Dependencies must stay GPL-compatible (current set: MIT, Apache-2.0, ISC, MPL-2.0). The copyright line uses the repository Git identity and should be replaced if a legal name or organisation is adopted. A licence change later needs a new decision and a metadata update across all three manifests.
+
+## D-058 — One settings panel, opt-in row numbers, and a rounded window
+
+**Status:** Accepted (requested by the product owner, 2026-11-26).
+
+**Context:** Application preferences were spread across a text-labelled Appearance popover and the Edit menu (spell checking), which hid writing preferences and mixed document actions with application settings. New tabs were always plain, there was no way to see row numbers, zoom required the keyboard or the View menu, the window silhouette was square because an earlier decision rejected CSS-rounded corners without a transparent window, and a toolbar select could keep its focus ring after its native popup closed. The owner asked for a cogwheel settings menu, a default-mode setting, row numbers, spelling moved into settings, Ctrl+wheel zoom, rounded edges, and a fix for the stuck highlight.
+
+**Decision:** Replace the Appearance trigger with an icon-only cogwheel at the right of the menu bar that opens one Settings popover (role `dialog`): Theme, Accent colour, Writing (default text mode and row numbers) and Spelling (enable plus the existing spelling dialog). Remove spell checking and Appearance from the menu bar. Persist the default mode and row numbers in the settings table; the default mode stays `plain` so the product rule is unchanged unless the owner opts in, and it applies only to new empty tabs — files keep their format. Row numbers are off by default: plain mode numbers newline-separated lines at each line's first visual row via a per-line mirror, and rich mode numbers each textblock using ProseMirror caret geometry measured in the layout phase before paint (a deferred frame measurement blanked the gutter when a mode switch remounted the editor); numbers are vertically centred on the row and sit in a 40px margin at the edge of the writing surface, leaving a clear gap before the text. Neither enters the document model nor print/PDF. Rich paragraphs lose their inter-paragraph margin so plain and rich rows share the same 1.7 leading; headings keep their own scale. Add a non-passive Ctrl+wheel listener on the editor region (40 px accumulated per 10% step), Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp / Ctrl+PageDown tab switching, and Ctrl+, for Settings. Make the native window transparent, paint the rounded `.app-shell` with `--radius-window` and `overflow: hidden`, and keep an opaque page background in the browser preview. Blur toolbar selects after a change and release them on any outside pointerdown. Draw the plain-mode caret at the measured selection offset at the rich caret's height instead of the textarea's full line box, and draw checkboxes from the accent tokens with an SVG tick; spelling enable and language live only in the panel, with no second dialog.
+
+**Alternatives:** A separate dialog per settings group (rejected: more clicks for a compact notepad); keeping the Appearance popover and adding sections to it (rejected: the trigger names one section and hides the rest); making rich the default (rejected: contradicts the documented plain-first rule and would change every existing workflow); numbering visual rows in plain mode (rejected: requires measuring every wrapped row; one number per logical line matches how people cite lines); numbering only plain mode (rejected: the setting would look broken in rich mode); document-level CSS counters for rich numbers (rejected: cannot align wrapped blocks without measurement); browser/WebView page zoom for Ctrl+wheel (rejected: not per tab and not persisted with the note); square corners (rejected now that transparency is configured and verified).
+
+**Reason:** One predictable place for application preferences keeps document menus about documents. Persisted writing preferences make the defaults configurable without changing stored notes. Measurement-based gutters stay aligned through wrapping, zoom and theme changes without a second document model. Transparency is what makes rounded window corners safe on Wayland.
+
+**Consequences:** Settings gain two keys (`writing.defaultMode`, `writing.lineNumbers`); no migration is needed because missing values fall back to plain/off. Row-number measurement costs one caret lookup per textblock and is opt-in. The window now depends on a compositing Wayland session for transparent corners; without one the corners can render black. Print/PDF and exports never include row numbers. Ctrl+wheel is handled by the editor, so the WebView page itself does not zoom.
+
+## D-059 — Original app mark, neutral highlights, and real setting switches
+
+**Status:** Accepted (requested by the product owner, 2026-11-26).
+
+**Context:** The owner found the orange highlighting around find matches, the auto-selected find and link fields, inserted links and checkboxes too loud, asked for the settings to read as on/off switches, and picked a stacked-sheet-with-ribbon direction for the icon. The settings panel also had no switch for automatic update checks, and the status bar always showed line/column and word/character counts.
+
+**Decision:** Replace the Lucide `notepad-text` glyph with original artwork — two stacked sheets and a ribbon marker (`src-tauri/icons/linote.svg`, mirrored by `AppMark`) — and drop the earlier bevel recipe; the new mark uses filled shapes, a paper gradient and one drop shadow. Keep accent colour for selection, active tabs and focus, but make find matches a neutral text wash with a stronger active wash and a hairline underline, keep link text in the normal text colour with an underline, and give the find and link fields a neutral focus border and neutral selection wash. Draw every setting as a native checkbox with `role="switch"` beside a monochrome track (no accent fill), including Row numbers, spelling, automatic update checks, and two new status-bar switches: Cursor position and Word and character count, both on by default. Move the automatic update switch out of the Update dialog, which keeps only the result and Check now. Add Clear formatting to the toolbar (it removes character marks but keeps blocks, alignment and lists), put keyboard shortcuts in the formatting tooltips, and group the three typography selects in one capsule. Update `AppMark.test.tsx` to compare the new shapes, layer order and paper gradient instead of the old bevel transforms.
+
+**Alternatives:** Keep the bevelled glyph but recolour it (rejected: the owner chose a different silhouette, not a colour change); keep accent-tinted matches and only mute them (rejected: accent stays for state, and a neutral wash reads as search rather than emphasis); style switches with the accent (rejected: the same loudness the owner asked to remove); a custom listbox for text fields (rejected: the orange was selection and focus, not native popup chrome, and a custom control would lose platform editing behaviour); hide the formatting groups in plain mode (not done: it changes the toolbar's discoverability without being asked); a new settings key for the ribbon colour or icon variant (rejected: the icon is release artwork, not a preference).
+
+**Reason:** Neutral search and link treatment keeps the writing legible while remaining discoverable, and switches make binary preferences read as such. The original mark removes the ISC attribution obligation from the shipped icon and gives the tab strip a silhouette that does not depend on a 24 px Lucide grid.
+
+**Consequences:** Settings gain two keys (`writing.cursorPosition`, `writing.wordCount`), defaulting on when absent. `notepad-text.svg` is deleted; the icon and its test now reference `linote.svg`, and the PNGs are regenerated from it. Clear formatting is a character-mark operation only. The tab-strip mark uses heavier outlines than the packaged vector so it survives 16 px; the drift test compares geometry, not stroke widths. The desktop-entry/taskbar mapping is unchanged, but the taskbar appearance needs a fresh native check with the new artwork.

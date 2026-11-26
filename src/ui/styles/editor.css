@@ -39,7 +39,21 @@
 }
 
 .find-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--text-secondary);
+  outline-color: var(--text-secondary);
+}
+
+/* Find bar toggles are switches, not emphasis: keep their pressed state neutral
+   so the only accent in the bar is none at all. */
+.find-bar .icon-button[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+/* The bar selects the query on open; a neutral wash keeps that selection from
+   flashing the accent colour. */
+.find-input::selection {
+  background: color-mix(in srgb, var(--text-secondary) 26%, transparent);
 }
 
 .find-count {
@@ -98,13 +112,48 @@
   min-height: 100%;
 }
 
+/* One block per logical line. The minimum height keeps an empty trailing line
+   the same height as the textarea's empty line, so highlights stay aligned. */
+.plain-line {
+  min-height: calc(1em * var(--leading-relaxed));
+  position: relative;
+}
+
+.plain-line:empty::after {
+  content: '\200b';
+}
+
+/* Row numbers live in the margin beside the note, not in its text block: the
+   number column starts near the surface edge and keeps a clear gap before the
+   text. A wrapped line keeps a single number, centred on its first visual row. */
+.plain-editor-shell[data-line-numbers='true'] .plain-highlight-content,
+.plain-editor-shell[data-line-numbers='true'] .plain-text-editor {
+  padding-left: var(--line-gutter);
+}
+
+.plain-editor-shell[data-line-numbers='true'] .plain-line::before {
+  color: var(--text-muted);
+  content: attr(data-line-number);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  left: calc(8px - var(--space-5) - var(--line-gutter));
+  line-height: 1;
+  position: absolute;
+  text-align: right;
+  top: calc(var(--editor-font-size) * var(--leading-relaxed) / 2);
+  transform: translateY(-50%);
+  width: calc(var(--line-gutter) - 4px);
+}
+
 .plain-highlight-content .search-highlight {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   border-radius: 2px;
 }
 
 .plain-highlight-content .active-highlight {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  box-shadow: inset 0 -1px 0 var(--text-secondary);
   border-radius: 2px;
 }
 
@@ -118,14 +167,46 @@
   z-index: 1;
 }
 
+/* A textarea's caret spans the whole 1.7 line box. This measured caret matches
+   the rich editor's caret height while the native one is hidden. */
+.plain-caret {
+  animation: plain-caret-blink 1.06s steps(1, end) infinite;
+  background: var(--text-primary);
+  border-radius: 1px;
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  width: 1.5px;
+  z-index: 2;
+}
+
+@keyframes plain-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plain-caret {
+    animation: none;
+  }
+}
+
 /* Search decorations in the rich editor */
 .ProseMirror .search-match {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   border-radius: 2px;
 }
 
 .ProseMirror .search-match-active {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  box-shadow: inset 0 -1px 0 var(--text-secondary);
 }
 
 .ProseMirror .spell-error {
@@ -173,8 +254,11 @@
   margin-top: 0;
 }
 
+/* Rich rows use the same leading as plain lines: no paragraph margin, so a
+   paragraph occupies exactly one row and converting plain text to rich does not
+   open the spacing. Headings and list indentation still carry structure. */
 .ProseMirror p {
-  margin: 0 0 0.65em;
+  margin: 0;
 }
 
 .ProseMirror h1,
@@ -199,12 +283,12 @@
 
 .ProseMirror ul,
 .ProseMirror ol {
-  margin: 0 0 0.7em;
+  margin: 0;
   padding-left: 1.55em;
 }
 
 .ProseMirror li {
-  margin: 0.15em 0;
+  margin: 0;
 }
 
 .ProseMirror li > p {
@@ -212,7 +296,7 @@
 }
 
 .ProseMirror a {
-  color: var(--accent);
+  color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -321,6 +405,7 @@
   font-size: var(--text-xs);
   gap: 4px;
   height: 24px;
+  line-height: 1;
   padding: 0 var(--space-3);
   white-space: nowrap;
 }
@@ -389,7 +474,14 @@
 }
 
 .link-dialog-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--text-secondary);
+  outline-color: var(--text-secondary);
+}
+
+/* Opening the dialog selects the whole URL; keep that neutral so inserting a
+   link does not paint the accent over the field. */
+.link-dialog-input::selection {
+  background: color-mix(in srgb, var(--text-secondary) 26%, transparent);
 }
 
 .link-dialog-error {
@@ -469,6 +561,30 @@
   padding-left: var(--space-4);
 }
 
+/* About: version and storage location, laid out as a quiet key/value grid. */
+.about-meta {
+  display: grid;
+  font-size: var(--text-sm);
+  gap: var(--space-1) var(--space-3);
+  grid-template-columns: auto 1fr;
+  margin: var(--space-3) 0 0;
+}
+
+.about-meta dt {
+  color: var(--text-muted);
+}
+
+.about-meta dd {
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.about-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 .file-dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -484,20 +600,6 @@
 
 .status-mode[data-mode='plain'] {
   color: var(--text-secondary);
-}
-
-.spell-setting {
-  align-items: center;
-  color: var(--text-secondary);
-  display: flex;
-  font-size: var(--text-sm);
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.spell-setting select {
-  margin-left: auto;
-  width: 180px;
 }
 
 .spell-menu-header {

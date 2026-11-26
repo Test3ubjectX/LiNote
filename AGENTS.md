@@ -5,7 +5,7 @@ These instructions apply to all work in the LiNote repository. Read [README.md](
 ## Product constraints
 
 - LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. Keep writing central and avoid sidebar, accounts, cloud sync, or word-processor complexity.
-- Support one application window and a tab strip without a sidebar. Each tab represents exactly one note; a new tab is empty and opens in plain-text mode, with rich formatting one switch away.
+- Support one application window and a tab strip without a sidebar. Each tab represents exactly one note; a new tab is empty and opens in plain-text mode by default (Settings can start new tabs in rich mode), with rich formatting one switch away.
 - Persist open tabs and note contents locally, and restore all tabs from the prior session. Closing a temporary note deletes its internal record after a short Undo period. Closing a saved note's tab never deletes its file.
 - Provide rich-text and plain-text editing without destructive conversion. Preserve rich content internally while plain-text mode is active and restore it when switching back. Define and follow the explicit projection semantics in [DECISIONS.md](DECISIONS.md); do not claim that arbitrary edits to a lossy text projection can reconstruct discarded formatting.
 - Support exactly two external document formats: TXT and Markdown. Do not introduce or depend on a proprietary document extension, HTML document saving, or a custom binary format. The rich canonical document lives only in SQLite; TXT/Markdown are import/export representations with documented loss.

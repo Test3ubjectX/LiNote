@@ -39,6 +39,7 @@ export interface WorkspaceState {
   readonly setPlainSelection: (anchor: number, head: number) => void;
   readonly setScrollTop: (offset: number) => void;
   readonly switchMode: (target: 'rich' | 'plain') => ModeSwitchResult;
+  readonly setDefaultEditingMode: (mode: 'rich' | 'plain') => void;
   readonly setZoom: (value: number) => void;
   readonly zoomIn: () => void;
   readonly zoomOut: () => void;
@@ -96,6 +97,7 @@ export function useWorkspace(
     setPlainSelection: (anchor, head) => controller.setPlainSelection(anchor, head),
     setScrollTop: (offset) => controller.setScrollTop(offset),
     switchMode: (target) => controller.switchMode(target),
+    setDefaultEditingMode: (mode) => controller.setDefaultEditingMode(mode),
     setZoom: (value) => controller.setZoom(value),
     zoomIn: () => controller.zoomIn(),
     zoomOut: () => controller.zoomOut(),

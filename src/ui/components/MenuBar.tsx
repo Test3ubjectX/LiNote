@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { MenuDropdown } from './MenuDropdown';
 import type { MenuDefinition } from '../menus/menuDefinitions';
-import { ThemeSelector } from '../theme/ThemeSelector';
+import { SettingsMenu } from '../settings/SettingsMenu';
+import type { SettingsMenuSettings } from '../settings/SettingsMenu';
 
 interface MenuBarProps {
   readonly menus: readonly MenuDefinition[];
-  readonly appearanceOpen: boolean;
-  readonly onAppearanceOpenChange: (open: boolean) => void;
+  readonly settingsOpen: boolean;
+  readonly onSettingsOpenChange: (open: boolean) => void;
+  readonly settings: SettingsMenuSettings;
 }
 
-export function MenuBar({ menus, appearanceOpen, onAppearanceOpenChange }: MenuBarProps) {
+export function MenuBar({ menus, settingsOpen, onSettingsOpenChange, settings }: MenuBarProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -42,9 +44,18 @@ export function MenuBar({ menus, appearanceOpen, onAppearanceOpenChange }: MenuB
     if (openMenuId) setOpenMenuId(menus[nextIndex]?.id ?? null);
   }
 
-  function handleAppearanceOpenChange(open: boolean) {
-    onAppearanceOpenChange(open);
+  function handleSettingsOpenChange(open: boolean) {
+    onSettingsOpenChange(open);
     if (open) setOpenMenuId(null);
+  }
+
+  function handleMenuToggle(id: string) {
+    if (openMenuId === id) {
+      setOpenMenuId(null);
+      return;
+    }
+    onSettingsOpenChange(false);
+    setOpenMenuId(id);
   }
 
   return (
@@ -60,12 +71,12 @@ export function MenuBar({ menus, appearanceOpen, onAppearanceOpenChange }: MenuB
             key={menu.id}
             menu={menu}
             open={openMenuId === menu.id}
-            onToggle={() => setOpenMenuId((current) => (current === menu.id ? null : menu.id))}
+            onToggle={() => handleMenuToggle(menu.id)}
             onClose={() => setOpenMenuId(null)}
           />
         ))}
       </div>
-      <ThemeSelector open={appearanceOpen} onOpenChange={handleAppearanceOpenChange} />
+      <SettingsMenu open={settingsOpen} onOpenChange={handleSettingsOpenChange} {...settings} />
     </div>
   );
 }

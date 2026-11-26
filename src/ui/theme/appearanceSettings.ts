@@ -29,7 +29,9 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
 ];
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
-  mode: 'light',
+  // Follow the desktop's colour scheme until the user picks light or dark
+  // explicitly; the resolved theme still updates when the system theme changes.
+  mode: 'system',
   accent: 'orange',
   customAccent: '#b85c2b',
 };

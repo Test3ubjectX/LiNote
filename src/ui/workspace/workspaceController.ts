@@ -48,9 +48,9 @@ import {
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 
 /**
- * New tabs open in plain-text mode: writing comes first, and formatting stays a
- * deliberate switch. TXT files are plain by nature too; Markdown keeps its
- * structure because it carries formatting in the file itself.
+ * New tabs open in plain-text mode unless Settings chooses rich: writing comes
+ * first, and formatting stays a deliberate switch. TXT files are plain by nature
+ * too; Markdown keeps its structure because it carries formatting in the file.
  */
 export const DEFAULT_EDITING_MODE: EditingMode = 'plain';
 
@@ -274,6 +274,8 @@ export class WorkspaceController {
   private started = false;
   private disposed = false;
   private persistenceSuspended = false;
+  /** Mode chosen in Settings for brand-new tabs; files keep their own format. */
+  private defaultEditingMode: EditingMode = DEFAULT_EDITING_MODE;
 
   constructor(
     private readonly repository: WorkspaceRepository,
@@ -491,16 +493,17 @@ export class WorkspaceController {
     }
     try {
       const document = createEmptyDocument();
+      const mode = this.defaultEditingMode;
       const created = await this.repository.createNoteTab(
         DEFAULT_NOTE_TITLE,
         serializeDocument(document),
-        DEFAULT_EDITING_MODE,
+        mode,
       );
       const session: EditorSession = {
         state: createDocumentEditorState(document),
         baseline: document,
         revision: created.note.revision,
-        mode: DEFAULT_EDITING_MODE,
+        mode,
         draft: '',
         projection: '',
         dirty: false,
@@ -689,7 +692,10 @@ export class WorkspaceController {
       let expectation: WriteExpectation;
 
       if (saveAs || associated === null) {
-        const defaultFormat: FileFormat = associated?.format ?? 'md';
+        // A note written in plain mode most likely belongs in a .txt file; the
+        // association wins when one exists, and rich mode keeps Markdown.
+        const defaultFormat: FileFormat =
+          associated?.format ?? (tab.session.mode === 'plain' ? 'txt' : 'md');
         const picked = await this.fileService.pickSaveFile(
           suggestedFileName(tab.title, defaultFormat),
           defaultFormat,
@@ -1266,6 +1272,11 @@ export class WorkspaceController {
     }
     void this.flushNote(noteId, 'mode-switch');
     return { ok: true };
+  }
+
+  /** Applies to tabs created afterwards; open notes keep their current mode. */
+  setDefaultEditingMode(mode: EditingMode): void {
+    this.defaultEditingMode = mode;
   }
 
   setZoom(value: number): void {

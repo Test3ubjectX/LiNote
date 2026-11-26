@@ -184,6 +184,24 @@
   gap: 2px;
 }
 
+/* The three typography selects read as one text-style control inside a soft
+   capsule, rather than three loose labels between separators. */
+.toolbar-group.typography-group {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  gap: 0;
+  padding: 2px;
+}
+
+.typography-group .toolbar-select {
+  border-radius: var(--radius-pill);
+}
+
+.toolbar-select:focus-visible {
+  outline-color: var(--text-secondary);
+}
+
 /* Icon targets are circles; the toolbar has no divider rules, so the wider gap
    between groups is what separates them. */
 .toolbar-button {
@@ -406,71 +424,212 @@
   text-transform: uppercase;
 }
 
-/* Appearance popover */
-.appearance {
+/* Settings popover opened by the cogwheel. */
+.settings {
   margin-left: auto;
   position: relative;
 }
 
-.appearance-trigger {
+.settings-trigger {
   align-items: center;
   background: transparent;
   border: 0;
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  display: flex;
-  font-size: var(--text-sm);
-  gap: 6px;
+  display: inline-flex;
   height: 28px;
-  padding: 0 var(--space-3);
+  justify-content: center;
+  padding: 0;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
+  width: 30px;
 }
 
-.appearance-trigger:hover,
-.appearance-trigger[aria-expanded='true'] {
+.settings-trigger:hover,
+.settings-trigger[aria-expanded='true'] {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.appearance-panel {
+.settings-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
+  max-height: min(72vh, 620px);
+  overflow-y: auto;
   padding: var(--space-4);
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  width: 320px;
+  width: 340px;
   z-index: var(--z-popover);
 }
 
-.appearance-title {
+.settings-panel:focus,
+.settings-panel:focus-visible {
+  outline: none;
+}
+
+.settings-title {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  margin: 0 0 var(--space-2);
-}
-
-.appearance-group {
-  border: 0;
   margin: 0 0 var(--space-3);
-  padding: 0;
 }
 
-.appearance-group:last-child {
-  margin-bottom: 0;
+.settings-group {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 0;
+  padding: var(--space-3) 0 0;
 }
 
-.appearance-group legend {
+.settings-group + .settings-group {
+  margin-top: var(--space-3);
+}
+
+.settings-group legend {
   color: var(--text-muted);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   letter-spacing: 0.08em;
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--space-2);
   padding: 0;
   text-transform: uppercase;
+}
+
+.settings-row {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.settings-row-label {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* Toggle rows: the whole row is the label, while the switch itself is neutral.
+   A native checkbox carries the state so keyboard, label and screen reader
+   behaviour stay standard; the track beside it is purely visual. */
+.switch {
+  align-items: start;
+  cursor: pointer;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: var(--space-3);
+  position: relative;
+}
+
+.switch[data-disabled='true'] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.switch-input {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 2;
+}
+
+.switch[data-disabled='true'] .switch-input {
+  cursor: default;
+}
+
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switch-label {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.switch-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.switch-track {
+  background: var(--bg-active);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  flex: 0 0 auto;
+  height: 20px;
+  margin-top: 1px;
+  position: relative;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+  width: 36px;
+}
+
+.switch-track::before {
+  background: var(--bg-surface);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 28%);
+  content: '';
+  height: 14px;
+  left: 2px;
+  position: absolute;
+  top: 2px;
+  transition: transform var(--duration-fast) var(--ease-standard);
+  width: 14px;
+}
+
+.switch-input:checked + .switch-text + .switch-track {
+  background: var(--text-secondary);
+  border-color: var(--text-secondary);
+}
+
+.switch-input:checked + .switch-text + .switch-track::before {
+  transform: translateX(16px);
+}
+
+.switch-input:focus-visible + .switch-text + .switch-track {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+.settings-select-row {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  margin-top: var(--space-3);
+}
+
+.settings-select {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  height: var(--control-sm);
+  max-width: 160px;
+  padding: 0 var(--space-2);
+}
+
+.settings-select:focus-visible {
+  outline-color: var(--text-secondary);
+}
+
+.settings-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  margin: var(--space-2) 0 0;
 }
 
 .theme-options {
@@ -481,6 +640,19 @@
   gap: 2px;
   grid-template-columns: repeat(3, 1fr);
   padding: 3px;
+}
+
+/* The two-state writing toggle keeps equal, roomy segments; the generic
+   three-way theme grid would otherwise win on source order and shrink each
+   label to its text. */
+.theme-options.settings-mode-options {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 76px);
+  vertical-align: middle;
+}
+
+.settings-mode-options .theme-option {
+  font-weight: var(--weight-medium);
 }
 
 .theme-option {
@@ -494,7 +666,9 @@
   gap: 5px;
   height: 26px;
   justify-content: center;
+  line-height: 1;
   position: relative;
+  user-select: none;
 }
 
 .theme-option input {
@@ -509,10 +683,26 @@
   color: var(--accent);
 }
 
+/* Keyboard focus rings the whole segmented capsule from the inside, so it
+   reads as part of the control instead of a floating outline that collides
+   with the rounded edge. A per-segment ring would overflow the capsule. */
+.theme-options:focus-within {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+  outline: none;
+}
+
 .theme-option:focus-within,
 .accent-option:focus-within {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  outline: none;
+}
+
+.accent-option:focus-within {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.theme-option input:focus-visible,
+.accent-option input:focus-visible {
+  outline: none;
 }
 
 /* One row of seven accent chips plus the custom picker; the grid keeps them on
@@ -520,7 +710,7 @@
 .accent-options {
   align-items: center;
   display: grid;
-  gap: var(--space-1);
+  gap: 4px;
   grid-auto-flow: column;
   grid-template-columns: repeat(8, 32px);
   justify-content: start;
@@ -585,10 +775,6 @@
 }
 
 @media (max-width: 760px) {
-  .appearance-trigger-label {
-    display: none;
-  }
-
   .menu-shortcut {
     display: none;
   }

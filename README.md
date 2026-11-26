@@ -2,11 +2,11 @@
 
 LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by Windows Notepad. It is designed around a simple tabbed workflow, automatic local persistence, and optional rich-text formatting without growing into a full word processor.
 
-> **Project status: Phase 6 complete — stabilisation, security audit and Linux compatibility.** Phases 0–5 are implemented and hardened: the security audit, dependency audit, property-based tests, measured performance baselines and Fedora/Debian validation are recorded in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [PERFORMANCE.md](PERFORMANCE.md), [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md) and [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md). Internal notes, workspace state, settings, and external file associations remain in local SQLite. No release exists yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> **Project status: Phase 7 in progress — Linux distribution and release engineering.** Phase 6 is complete: stabilisation, security audit and Linux compatibility. Phases 0–5 are implemented and hardened: the security audit, dependency audit, property-based tests, measured performance baselines and Fedora/Debian validation are recorded in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [PERFORMANCE.md](PERFORMANCE.md), [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md) and [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md). Internal notes, workspace state, settings, and external file associations remain in local SQLite. RPM, DEB and AppImage packages now build from source and a notify-only update check exists, but **no public release exists yet**: there is no release address and nothing has been tagged or published. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) and [RELEASE.md](RELEASE.md).
 
 ## Product scope
 
-- One application window with a top tab strip and no sidebar, and no OS title bar: the tab strip holds the app mark and the window controls, so the note uses the full height. One tab is one note; new tabs are empty and start in plain-text mode.
+- One application window with a top tab strip and no sidebar, and no OS title bar: the tab strip holds the app mark and the window controls, so the note uses the full height. One tab is one note; new tabs are empty and start in plain-text mode by default, and Settings can start them in rich mode instead.
 - Temporary notes persist locally and all open tabs return after restart. Closing a temporary note deletes it after a short Undo window; closing a saved note tab leaves its file on disk.
 - Switch between rich-text and plain-text editing without destructively converting the internal note. With no plain-mode edits, switching back restores original formatting. Plain-text and Markdown files cannot encode every rich-text feature; see [DECISIONS.md](DECISIONS.md) for import/export semantics and the limits of reconciling arbitrary edits.
 - Open, import, save, and export `.txt` and `.md` files. LiNote deliberately has **no proprietary document format**: the rich canonical document lives only in SQLite, and external files are standard text formats.
@@ -14,8 +14,9 @@ LiNote is a lightweight, local-first Linux desktop notepad inspired primarily by
 - Offline spell checking through installed Hunspell dictionaries, with suggestions, ignore, and a personal dictionary.
 - Document-only printing and PDF export using the WebView print layout.
 - Manual local backup and staged restore of the complete internal workspace.
-- Compact formatting toolbar (font family, size, paragraph style, inline marks, colour and highlight with one-click clearing), status bar, and light/dark/system themes with a muted orange accent by default (changeable).
-- Fedora and Debian first, with AppImage, RPM, and DEB packages. GitHub Releases and a verified installation script are planned. Update checks notify only; they never automatically install updates.
+- Compact formatting toolbar (font family, size, paragraph style, inline marks, colour and highlight with one-click clearing), status bar, and a cogwheel Settings panel for light/dark/system themes, accent colour, the default mode for new tabs, row numbers, and spell checking.
+- Rounded application window, row numbers in plain and rich modes, zoom with Ctrl+wheel, and tab switching with Ctrl+Tab.
+- Fedora and Debian first, with AppImage, RPM, and DEB packages, a checksum-verifying installer and a GitHub release workflow ready for the repository address. Update checks notify only; they never download or install updates.
 
 ## Technology stack
 
@@ -47,16 +48,17 @@ The production editor uses raw ProseMirror rather than Tiptap so the validated c
 ## What works in this build
 
 - Rich-text editing with paragraphs, headings 1–3, flat bullet/ordered lists, bold, italic, underline, strikethrough, links, text colour, highlight, font family, font size, and alignment.
-- Plain text is the default for new tabs and TXT files. Switching to rich reconciles edits into the canonical document and preserves formatting/alignment where the mapping is unambiguous; no-edit switches are exact no-ops.
+- Plain text is the default for new tabs and TXT files; Settings can make rich mode the default for new empty tabs. Switching to rich reconciles edits into the canonical document and preserves formatting/alignment where the mapping is unambiguous; no-edit switches are exact no-ops.
 - Selection-aware toolbar, Ctrl+B/I/U/Z/Y/A/K, Ctrl+Shift+7/8 lists, undo/redo, validated link dialog, and zoom (50–200%).
 - Accurate block line/column (Unicode code points), word and character counts, mode, UTF-8, and save status.
 - SQLite-backed notes: new empty notes, automatic 500 ms debounced saves, canonical rich content, rename, independent tabs, drag reorder (plus Ctrl+Shift+PageUp/Down), close/middle-click/context close, and last-closed-first Undo.
 - Workspace restoration after restart: tab order, active tab, rich/plain mode, cursor/selection, and scroll. A 5-second close-retention window keeps closed temporary notes recoverable; expired ones are removed.
-- Appearance settings persist in SQLite (light/dark/system mode and accent colour); Phase 1 local-storage values migrate once. Ctrl+= / Ctrl+- / Ctrl+0 change zoom for the active tab. Zoom is per session and resets to 100% after a restart.
+- Appearance settings persist in SQLite (light/dark/system mode and accent colour); Phase 1 local-storage values migrate once. Writing preferences (default mode, row numbers) also persist in SQLite. Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel change zoom for the active tab. Zoom is per session and resets to 100% after a restart.
 - Single-instance launch focuses the existing window.
 - Native Open, Import, Save, and Save As for `.txt` and `.md`; file associations, conflict detection, and formatting-loss disclosure.
 - Find/replace with highlighting and match counts in both editor modes; offline spell checking with local dictionaries; document-only printing and PDF export; portable local backup and confirmed restore.
-- Not yet: cloud sync, packaging, or update checks. External saves are explicit; autosave only writes SQLite.
+- Update checks (Help → Check for updates…) read one small JSON release manifest over HTTPS and only report a newer version; they can be switched off and never download or install anything.
+- Not yet: cloud sync, file-manager **Open with** integration, or a published release. External saves are explicit; autosave only writes SQLite.
 
 ## Find and replace
 
@@ -75,7 +77,7 @@ Spell checking is offline and local. LiNote discovers Hunspell dictionaries inst
 - Fedora: `sudo dnf install hunspell-en`
 - Debian/Ubuntu: `sudo apt install hunspell-en-us`
 
-Dictionaries are not bundled. If none are installed, the dialog explains what to install and the rest of the application continues to work. Settings: **Edit → Spell check settings…** for enable/disable and language; **Edit** also toggles it quickly.
+Dictionaries are not bundled. If none are installed, the Settings panel explains what to install and the rest of the application continues to work. Settings: the cogwheel **Settings** panel holds the enable switch and the language; the Edit menu no longer carries spelling entries.
 
 Misspellings are underlined in both modes. Right-click an underlined word for suggestions, **Ignore**, or **Add to dictionary**. Ignored words last for the session; personal words are stored in SQLite settings (`spell.personal`). Linked text, URLs, emails, numbers, and all-uppercase acronyms are excluded from checking. Spell decorations never change the document or undo history.
 
@@ -139,7 +141,7 @@ Opening a file that is already open activates its existing tab. A failed parse n
 
 - **SQLite autosave** protects the internal working copy after 500 ms and never writes a user file.
 - **Save** flushes the editor, serialises the canonical document, and writes the associated `.txt`/`.md` file. A temporary note without a path uses Save As.
-- **Save As** lets the native dialog choose a path and format by extension; the association is recorded in SQLite only after a successful write.
+- **Save As** lets the native dialog choose a path and format by extension; a plain-mode note proposes `.txt` and a rich note proposes `.md`, and the association is recorded in SQLite only after a successful write.
 - **Closing a file-associated tab** whose file is stale asks Save, Discard, or Cancel. Temporary notes keep the Phase 3 close/Undo behaviour without that prompt.
 - Failed writes do not mark the note as externally saved. Closing or shutting down still flushes SQLite.
 
@@ -187,6 +189,7 @@ The native Tauri window was also launched and inspected in WebKitGTK: [native em
 - [PERFORMANCE.md](PERFORMANCE.md) — measured engine, persistence, backup and startup baselines with method and environment.
 - [LINUX_COMPATIBILITY.md](LINUX_COMPATIBILITY.md) — tested/expected distributions, required libraries, Rust/Node requirements, dictionary packages.
 - [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md) — what was verified on the real desktop build, what was not, and the manual procedure.
+- [RELEASE.md](RELEASE.md) — packaging, release process, version policy, artifact integrity and update-check maintenance.
 
 ## Developer setup
 
@@ -230,7 +233,9 @@ npm run format:check     # Prettier
 npm run test:run         # Vitest (shell, themes, tabs, menus, model, IPC wrapper)
 npm run build            # production frontend bundle
 npm run test:e2e         # Playwright smoke tests against the Vite preview
-npm run verify:web       # typecheck + lint + format + unit tests + build
+npm run verify:web       # versions + release tooling + typecheck + lint + format + unit tests + build
+npm run version:check    # one release version across package.json, tauri.conf.json and Cargo.toml
+npm run test:release     # Node tests for the version and update-manifest tooling
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -279,7 +284,8 @@ src/app/                Application entry wrapper and integration tests
 src/ui/components/      Shell regions and reusable controls
 src/ui/menus/           Menu definitions and enabled/disabled policy
 src/ui/styles/          Design tokens, base reset, shell and control styles
-src/ui/theme/           Appearance service, provider, selector
+src/ui/theme/           Appearance service, provider and theme hook
+src/ui/settings/        Cogwheel Settings panel and writing preferences
 src/ui/workspace/       Persistent controller, autosave/flush, retention, session hook
 src/lib/persistence/    Repository contract, Tauri client, preview fallback, DTOs
 src/dev/                Phase 0 validation harness at #/prototype
@@ -298,10 +304,15 @@ src/lib/printing/       Print and PDF service client
 src/lib/backup/         Backup/restore service client and manifest DTOs
 src/ui/find/            Find/replace controller hook
 src/ui/spell/           Spell preferences, debounced checker, decorations integration
-src-tauri/              Tauri lifecycle, single instance, file I/O, backups, spell/print commands, capabilities
+src/ui/updates/         Notify-only update preferences and check controller
+scripts/release/        Version, manifest, licence and installer tooling with its tests
+scripts/perf/           Startup measurement
+packaging/debian/       DEP-5 copyright file installed by the DEB and AppImage
+src-tauri/              Tauri lifecycle, single instance, file I/O, backups, spell/print/update commands, capabilities
 crates/linote-store/    SQLite migrations, notes/workspace/settings/retention repositories
 tests/e2e/              Playwright browser tests for the shell and prototype
 docs/screenshots/       Verified interface screenshots
+LICENSE                 GNU GPL v3, the licence the whole repository is under
 ```
 
 ## Editor shortcuts
@@ -325,10 +336,14 @@ docs/screenshots/       Verified interface screenshots
 | F3 / Shift+F3 | Find next / previous |
 | Ctrl+W | Close the active tab (with 5 s Undo) |
 | Ctrl+Shift+PageUp / PageDown | Move the active tab left / right |
+| Ctrl+Tab / Ctrl+Shift+Tab | Switch to the next / previous tab |
+| Ctrl+PageUp / Ctrl+PageDown | Switch to the previous / next tab |
+| Ctrl+wheel | Zoom the active note in or out |
+| Ctrl+, | Open the Settings panel |
 | Enter | New paragraph; next list item inside a list |
-| Escape | Close menus, appearance settings, link dialog, or rename |
+| Escape | Close menus, the Settings panel, link dialog, or rename |
 
-Shift+Enter is not supported because the Phase 2 schema has no hard-break node; use Enter to create a new block. In plain mode, Ctrl+Z is the textarea's native undo. Menus, tabs, toolbar controls, and the appearance dialog are fully keyboard accessible.
+Shift+Enter is not supported because the Phase 2 schema has no hard-break node; use Enter to create a new block. In plain mode, Ctrl+Z is the textarea's native undo. Menus, tabs, toolbar controls, and the Settings panel are fully keyboard accessible.
 
 ## Editing and persistence limitations
 
@@ -342,23 +357,132 @@ Spell checking depends on distribution dictionary packages; without one it is di
 
 Per-tab zoom is intentionally not persisted: a restart returns every tab to 100%. Backups are unencrypted and do not include the external TXT/Markdown files themselves, only their associations. Restore replaces the workspace rather than merging. Final-component symlinks are rejected; parent-directory symlinks are not canonicalised. Non-UTF-8 Linux file names are not supported through the UTF-8 path/IPC boundary. Markdown import flattens structures the canonical model does not represent (tables, images, nested lists beyond one level) into readable text. The complete triage is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
-## Installation and releases
+## Installing LiNote
 
-No installable package or release exists yet. Do not run installation commands copied from placeholder documentation. Once releases exist, this section must list tested developer setup, supported distro versions, verified package links, checksums/signatures, and the exact installation command. Never use an unchecked `curl | sh` pattern. Repository placeholders: `https://github.com/<OWNER>/<REPOSITORY>`.
+**No public release exists yet.** The packages described here build from this tree; there is no
+release address, no tag and nothing has been published. Do not install files from an
+unofficial mirror. Never use an unchecked `curl | sh` pattern: `scripts/release/install.sh`
+downloads, verifies a SHA-256 checksum and only then offers to install.
+
+### Supported platforms
+
+Honest status, not a marketing claim:
+
+| Platform | Architecture | Status |
+|---|---|---|
+| Fedora 44, KDE Plasma, Wayland | x86_64 | Source checkout built and run on the desktop; **RPM install/upgrade/removal on a clean Fedora machine is not yet verified** |
+| Debian 13 “trixie” | x86_64 | **Build-tested only** (package builds and dependency resolution succeeds in a container); runtime unverified |
+| Ubuntu, other Debian derivatives | x86_64 | Unverified (the DEB is generated by the same bundler, but not installed or launched) |
+| AppImage on Fedora 44 | x86_64 | Built and launch-checked from the build directory; still needs the host WebKitGTK 4.1 runtime |
+| ARM64 or any other architecture | — | **Not supported or verified**; no release is produced |
+
+The package format names and the package name differ: the RPM and DEB install the package
+`li-note`, while the release files are named after the product (`LiNote-0.1.0-1.x86_64.rpm`,
+`LiNote_0.1.0_amd64.deb`, `LiNote_0.1.0_amd64.AppImage`).
+
+### Build the packages
+
+```bash
+npm ci
+npm run version:check                 # package.json, tauri.conf.json and Cargo.toml agree
+npm run tauri:build -- --bundles deb,rpm,appimage
+```
+
+Artifacts land in `target/release/bundle/{deb,rpm,appimage}/`. Tauri downloads `linuxdeploy`
+and an AppImage runtime into `~/.cache/tauri` on the first AppImage build; that download is a
+build-time supply-chain input, reviewed in [RELEASE.md](RELEASE.md).
+
+### Verify a download
+
+Every release ships a `SHA256SUMS` file next to the packages:
+
+```bash
+sha256sum --check SHA256SUMS        # from the directory holding the downloaded files
+sha256sum LiNote-0.1.0-1.x86_64.rpm # compare with the published value by eye
+```
+
+Checksums detect a corrupted or swapped download; they do **not** prove who published it,
+because whoever can replace the file can replace the checksum. Signing is not configured yet
+(see [RELEASE.md](RELEASE.md)).
+
+### Install, upgrade and remove
+
+```bash
+# Fedora
+sudo dnf install ./LiNote-0.1.0-1.x86_64.rpm
+# Debian / Ubuntu
+sudo apt install ./LiNote_0.1.0_amd64.deb
+# AppImage
+chmod +x LiNote_0.1.0_amd64.AppImage && ./LiNote_0.1.0_amd64.AppImage
+```
+
+The packages install `/usr/bin/linote`, an icon set under `/usr/share/icons/hicolor`,
+`/usr/share/applications/LiNote.desktop`, and the GPL-3.0-or-later licence text
+(`/usr/share/doc/li-note/copyright` on DEB and AppImage, `/usr/share/licenses/li-note/LICENSE` on
+RPM). No file association is registered: LiNote cannot open a file handed to it by a file manager
+yet, so claiming one would be false.
+
+Upgrading means installing the newer package over the old one. Application files are replaced;
+`~/.local/share/dev.linote.app` (notes, tabs, settings, backups staged for restore) is never
+touched. Database migrations run on the next start. Downgrades are not supported: a database
+written by a newer schema is not opened by an older build, so keep a backup before downgrading.
+
+```bash
+# Fedora
+sudo dnf remove li-note
+# Debian / Ubuntu
+sudo apt remove li-note
+```
+
+Removal deletes only the installed application files and desktop entry. Your notes, settings and
+backups remain. To delete the data as well — this destroys your notes — remove
+`~/.local/share/dev.linote.app` yourself after taking a backup.
+
+### The installer script
+
+`scripts/release/install.sh` detects the distribution and architecture, refuses unsupported
+ones, downloads the package and `SHA256SUMS` over HTTPS only, verifies the checksum, and prints
+the exact `dnf`/`apt` command. It installs only with `--install`, asks for confirmation, and uses
+`sudo` explicitly instead of assuming root.
+
+```bash
+scripts/release/install.sh \
+  --base-url https://github.com/OWNER/REPOSITORY/releases/latest/download \
+  --version 0.1.0 --dry-run     # verify only
+```
+
+### Update checks
+
+**Help → Check for updates…** reads a small `update.json` manifest over HTTPS and shows the
+installed and available versions with a link to the release page. The check is notify-only:
+LiNote never downloads, installs or executes an update, it sends no note content, filenames or
+identifiers, and it can be switched off in the same dialog. A build with no release address
+configured says so instead of contacting anything. The manifest is published with each release
+by `.github/workflows/release.yml`.
 
 ## Release checklist
 
-- [ ] Phase gates and acceptance criteria complete; status and changelog agree.
-- [ ] Fedora and Debian support matrix and clean install/upgrade/uninstall checks recorded.
-- [ ] AppImage, RPM, and DEB artifacts built and smoke-tested.
-- [ ] Checksums and available signatures/provenance published and verified.
-- [ ] Security/dependency review complete; no unresolved critical/high findings.
-- [ ] Data migration, backup/recovery, and file-format compatibility reviewed.
-- [ ] Update check verified to notify only; no automatic download or installation.
-- [ ] Installation instructions and script use confirmed repository/release origin and verified artifacts.
-- [ ] Keyboard/accessibility, light/dark/system themes, and core note lifecycle reviewed.
+- [x] Package formats, checksums, installer and notify-only update check implemented.
+- [x] Debian package builds and its dependency list resolves in a Debian 13 container.
+- [x] AppImage builds and starts from the build directory.
+- [ ] Fedora RPM install, upgrade and removal on a clean machine (needs root or a VM).
+- [ ] Debian 13 desktop launch, dialogs, printing and spell checking (needs a Debian desktop).
+- [ ] Release address and repository owner supplied; tag created and artifacts published.
+- [ ] Signing or provenance configured, if required for the first public release.
+- [ ] Publisher identity and security contact chosen before a public release.
+- [x] Licence chosen: GPL-3.0-or-later, with the full text shipped in every package.
+- [ ] Third-party licence notices bundled with the packages (MIT/Apache-2.0 attribution).
 - [ ] Release notes and version/date added to [CHANGELOG.md](CHANGELOG.md).
+- [ ] Phase gates and acceptance criteria complete; status and changelog agree.
 
 ## License and contribution
 
-License, contribution process, code of conduct, and security contact have not been selected. Add them before public contribution or release; do not imply a license applies until a license is chosen.
+LiNote is free software under the **GNU General Public License, version 3 or later**
+(`GPL-3.0-or-later`). The full text is in [LICENSE](LICENSE) and is installed with every package as
+`/usr/share/doc/li-note/copyright` (DEB and AppImage) or `/usr/share/licenses/li-note/LICENSE`
+(RPM). You may use, study, share and modify it under those terms; distributed builds must be
+accompanied by their corresponding source, which is the tagged tree each package was built from.
+
+The contribution process, code of conduct and security contact have not been selected yet. Add them
+before accepting public contributions; the licence already grants the rights a contributor needs to
+fork and redistribute.

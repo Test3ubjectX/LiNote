@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { FileText } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
@@ -7,10 +7,14 @@ import type { TextMatch } from '../../editor/search';
 import type { SearchHighlight } from '../../editor/searchPlugin';
 import { PlainTextEditor } from '../../editor/view/PlainTextEditor';
 import type { PlainTextEditorHandle } from '../../editor/view/PlainTextEditor';
+import { RichLineNumbers } from '../../editor/view/RichLineNumbers';
 import { RichTextEditor } from '../../editor/view/RichTextEditor';
 import type { EditorSession, WorkspaceTab } from '../workspace/useWorkspace';
 
-interface EditorWorkspaceProps {
+/** How long an informational notice stays on screen when the reader ignores it. */
+const NOTICE_AUTO_DISMISS_MS = 5000;
+
+export interface EditorWorkspaceProps {
   readonly tab: WorkspaceTab | null;
   readonly session: EditorSession | null;
   readonly loading: boolean;
@@ -31,6 +35,10 @@ interface EditorWorkspaceProps {
   readonly spellWords: ReadonlySet<string>;
   readonly plainSpellRanges: readonly TextMatch[];
   readonly plainEditorRef: RefObject<PlainTextEditorHandle | null>;
+  readonly lineNumbers: boolean;
+  readonly editorView: EditorView | null;
+  readonly onZoomIn: () => void;
+  readonly onZoomOut: () => void;
   readonly onSpellContextMenu: (details: {
     x: number;
     y: number;
@@ -61,9 +69,45 @@ export function EditorWorkspace({
   spellWords,
   plainSpellRanges,
   plainEditorRef,
+  lineNumbers,
+  editorView,
+  onZoomIn,
+  onZoomOut,
   onSpellContextMenu,
 }: EditorWorkspaceProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  const dismissNoticeRef = useRef(onDismissNotice);
+  const zoomInRef = useRef(onZoomIn);
+  const zoomOutRef = useRef(onZoomOut);
+
+  useEffect(() => {
+    zoomInRef.current = onZoomIn;
+    zoomOutRef.current = onZoomOut;
+  }, [onZoomIn, onZoomOut]);
+
+  // Ctrl+wheel zooms the note instead of the webview page. The listener must be
+  // non-passive, which React's synthetic wheel handler does not guarantee.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    let accumulated = 0;
+    function handleWheel(event: WheelEvent) {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      accumulated += event.deltaY;
+      if (Math.abs(accumulated) < 40) return;
+      if (accumulated < 0) zoomInRef.current();
+      else zoomOutRef.current();
+      accumulated = 0;
+    }
+    element.addEventListener('wheel', handleWheel, { passive: false });
+    return () => element.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  useEffect(() => {
+    dismissNoticeRef.current = onDismissNotice;
+  }, [onDismissNotice]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -72,6 +116,15 @@ export function EditorWorkspace({
     // Restore only at tab/mode boundaries; live scrolling is reported upward.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab?.id, session?.mode]);
+
+  // Notices report completed work ("Saved …") or a one-off import caveat. They
+  // clear themselves after a few seconds so they never cover the note, while the
+  // Dismiss button still lets the reader close one immediately.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => dismissNoticeRef.current(), NOTICE_AUTO_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // Load failures must be visible even when no tab can be shown; otherwise a
   // damaged database looks exactly like an empty workspace.
@@ -118,11 +171,21 @@ export function EditorWorkspace({
           </div>
         ) : tab && session ? (
           <div
+            ref={setSurface}
             className="editor-surface"
             data-mode={session.mode}
+            data-line-numbers={lineNumbers}
             style={{ ['--editor-zoom' as string]: String(session.zoom / 100) }}
           >
             {banner}
+            {session.mode === 'rich' && lineNumbers && (
+              <RichLineNumbers
+                view={editorView}
+                container={surface}
+                doc={session.state.doc}
+                zoom={session.zoom / 100}
+              />
+            )}
             <div className="editor-pane" hidden={session.mode !== 'rich'}>
               <RichTextEditor
                 state={session.state}
@@ -146,6 +209,7 @@ export function EditorWorkspace({
                 searchMatches={plainSearchMatches}
                 activeMatchIndex={activeMatchIndex}
                 spellRanges={plainSpellRanges}
+                lineNumbers={lineNumbers}
                 onChange={onDraftChange}
                 onSelectionChange={onPlainSelectionChange}
                 onSpellContextMenu={onSpellContextMenu}

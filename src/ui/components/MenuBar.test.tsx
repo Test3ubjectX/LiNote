@@ -12,8 +12,16 @@ function setup() {
   const onSave = vi.fn();
   const onSaveAs = vi.fn();
   const onImport = vi.fn();
-  const onOpenAppearance = vi.fn();
-  const onAppearanceOpenChange = vi.fn();
+  const onSettingsOpenChange = vi.fn();
+  const onOpenAbout = vi.fn();
+  const onCheckForUpdates = vi.fn();
+  const onDefaultModeChange = vi.fn();
+  const onLineNumbersChange = vi.fn();
+  const onCursorPositionChange = vi.fn();
+  const onWordCountChange = vi.fn();
+  const onToggleSpell = vi.fn();
+  const onSpellLanguageChange = vi.fn();
+  const onUpdatesEnabledChange = vi.fn();
   const menus = createMenuDefinitions({
     onNewTab,
     onOpen,
@@ -25,15 +33,10 @@ function setup() {
     onReplace: vi.fn(),
     onFindNext: vi.fn(),
     onFindPrevious: vi.fn(),
-    spellEnabled: true,
-    spellAvailable: true,
-    onOpenSpellSettings: vi.fn(),
-    onToggleSpell: vi.fn(),
     onPrint: vi.fn(),
     onExportPdf: vi.fn(),
     onBackup: vi.fn(),
     onRestore: vi.fn(),
-    onOpenAppearance,
     onUndo: vi.fn(),
     onRedo: vi.fn(),
     canUndo: false,
@@ -42,19 +45,41 @@ function setup() {
     onZoomOut: vi.fn(),
     onZoomReset: vi.fn(),
     zoom: 100,
+    onOpenAbout,
+    onCheckForUpdates,
   });
+  const settings = {
+    defaultMode: 'plain' as const,
+    onDefaultModeChange,
+    lineNumbers: false,
+    onLineNumbersChange,
+    cursorPosition: true,
+    onCursorPositionChange,
+    wordCount: true,
+    onWordCountChange,
+    spellEnabled: true,
+    spellAvailable: true,
+    spellLanguage: 'en_US',
+    spellLanguages: ['en_US'],
+    spellGuidance: null,
+    onToggleSpell,
+    onSpellLanguageChange,
+    updatesEnabled: true,
+    onUpdatesEnabledChange,
+  };
 
   function Harness() {
-    const [appearanceOpen, setAppearanceOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
     return (
       <ThemeProvider persist={false}>
         <MenuBar
           menus={menus}
-          appearanceOpen={appearanceOpen}
-          onAppearanceOpenChange={(open) => {
-            setAppearanceOpen(open);
-            onAppearanceOpenChange(open);
+          settingsOpen={settingsOpen}
+          onSettingsOpenChange={(open) => {
+            setSettingsOpen(open);
+            onSettingsOpenChange(open);
           }}
+          settings={settings}
         />
       </ThemeProvider>
     );
@@ -62,7 +87,23 @@ function setup() {
 
   render(<Harness />);
 
-  return { onNewTab, onOpen, onSave, onSaveAs, onImport, onOpenAppearance, onAppearanceOpenChange };
+  return {
+    onNewTab,
+    onOpen,
+    onSave,
+    onSaveAs,
+    onImport,
+    onSettingsOpenChange,
+    onOpenAbout,
+    onCheckForUpdates,
+    onDefaultModeChange,
+    onLineNumbersChange,
+    onCursorPositionChange,
+    onWordCountChange,
+    onToggleSpell,
+    onSpellLanguageChange,
+    onUpdatesEnabledChange,
+  };
 }
 
 describe('MenuBar', () => {
@@ -97,17 +138,6 @@ describe('MenuBar', () => {
     await user.click(screen.getByRole('menuitem', { name: /^New tab/ }));
 
     expect(onNewTab).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  });
-
-  it('opens appearance settings from the View menu', async () => {
-    const user = userEvent.setup();
-    const { onOpenAppearance } = setup();
-
-    await user.click(screen.getByRole('menuitem', { name: 'View' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Appearance…' }));
-
-    expect(onOpenAppearance).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
@@ -166,19 +196,70 @@ describe('MenuBar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Format' })).not.toBeInTheDocument();
   });
 
-  it('keeps spell checking reachable from the Edit menu', async () => {
+  it('keeps spelling and writing settings out of the document menus', async () => {
     const user = userEvent.setup();
     setup();
 
     await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    expect(screen.queryByText(/spell checking/i)).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
 
-    expect(await screen.findByRole('menuitem', { name: /^Disable spell checking/ })).toBeVisible();
-    expect(screen.getByRole('menuitem', { name: 'Spell check settings…' })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: 'View' }));
+    expect(screen.queryByRole('menuitem', { name: 'Appearance…' })).not.toBeInTheDocument();
+  });
+
+  it('opens About LiNote and the update check from the Help menu', async () => {
+    const user = userEvent.setup();
+    const { onOpenAbout, onCheckForUpdates } = setup();
+
+    await user.click(screen.getByRole('menuitem', { name: 'Help' }));
+    await user.click(screen.getByRole('menuitem', { name: 'About LiNote' }));
+    expect(onOpenAbout).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('menuitem', { name: 'Help' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Check for updates…' }));
+    expect(onCheckForUpdates).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('keeps focus on the trigger for a menu with no enabled commands', async () => {
     const user = userEvent.setup();
-    setup();
+    render(
+      <ThemeProvider persist={false}>
+        <MenuBar
+          menus={[
+            {
+              id: 'help',
+              label: 'Help',
+              entries: [
+                { kind: 'item', id: 'help-placeholder', label: 'Nothing yet', disabled: true },
+              ],
+            },
+          ]}
+          settingsOpen={false}
+          onSettingsOpenChange={vi.fn()}
+          settings={{
+            defaultMode: 'plain',
+            onDefaultModeChange: vi.fn(),
+            lineNumbers: false,
+            onLineNumbersChange: vi.fn(),
+            cursorPosition: true,
+            onCursorPositionChange: vi.fn(),
+            wordCount: true,
+            onWordCountChange: vi.fn(),
+            spellEnabled: true,
+            spellAvailable: true,
+            spellLanguage: 'en_US',
+            spellLanguages: ['en_US'],
+            spellGuidance: null,
+            onToggleSpell: vi.fn(),
+            onSpellLanguageChange: vi.fn(),
+            updatesEnabled: true,
+            onUpdatesEnabledChange: vi.fn(),
+          }}
+        />
+      </ThemeProvider>,
+    );
 
     const help = screen.getByRole('menuitem', { name: 'Help' });
     await user.click(help);
@@ -192,13 +273,58 @@ describe('MenuBar', () => {
     expect(help).toHaveFocus();
   });
 
-  it('exposes the appearance trigger in the menu bar', async () => {
+  it('opens the settings panel from the cogwheel and exposes its choices', async () => {
+    const user = userEvent.setup();
+    const {
+      onDefaultModeChange,
+      onLineNumbersChange,
+      onCursorPositionChange,
+      onWordCountChange,
+      onToggleSpell,
+      onUpdatesEnabledChange,
+    } = setup();
+
+    const trigger = screen.getByRole('button', { name: 'Settings' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    await user.click(trigger);
+
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Plain' })).toBeChecked();
+
+    await user.click(screen.getByRole('radio', { name: 'Rich' }));
+    expect(onDefaultModeChange).toHaveBeenCalledWith('rich');
+    // A pointer choice must not leave a focus ring on the segment; focus moves
+    // to the panel so Tab and arrow keys still work for keyboard users.
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toHaveFocus();
+
+    await user.click(screen.getByRole('switch', { name: /Row numbers/ }));
+    expect(onLineNumbersChange).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole('switch', { name: /Cursor position/ }));
+    expect(onCursorPositionChange).toHaveBeenCalledWith(false);
+
+    await user.click(screen.getByRole('switch', { name: /Word and character count/ }));
+    expect(onWordCountChange).toHaveBeenCalledWith(false);
+
+    await user.click(screen.getByRole('switch', { name: /Check spelling while typing/ }));
+    expect(onToggleSpell).toHaveBeenCalledWith(false);
+
+    await user.click(screen.getByRole('switch', { name: /Check for new versions automatically/ }));
+    expect(onUpdatesEnabledChange).toHaveBeenCalledWith(false);
+
+    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('en_US');
+  });
+
+  it('closes the settings panel with Escape and returns focus to the cogwheel', async () => {
     const user = userEvent.setup();
     setup();
 
-    const trigger = screen.getByRole('button', { name: 'Appearance' });
-    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    const trigger = screen.getByRole('button', { name: 'Settings' });
     await user.click(trigger);
-    expect(screen.getByRole('dialog', { name: 'Appearance settings' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });
