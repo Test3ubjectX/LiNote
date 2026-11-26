@@ -43,7 +43,7 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 21 | New tab opens in plain-text mode | Playwright `opens new tabs in plain-text mode by default` | PASS — plain editor and `Plain text` status; Verified in the real UI, not by a native click |
 | 22 | New tab opens in plain-text mode (native window) | AT-SPI: activate `New tab`, read the `Plain` toggle and the editor role | PASS — a second tab appears with `Plain` pressed and the `Plain-text editor` entry exposed |
 | 23 | OS title bar removed; controls work | screenshots + AT-SPI on the real window | PASS — no compositor title bar; `Maximise window` becomes `Restore window` and back; `Close window` flushed and exited (`pgrep` = 0) |
-| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-stack` | PENDING visual confirmation with the D-059 artwork: the entry and the `linote-stack` PNGs are installed and `kiconfinder6` resolves the 256 px file; relaunch and confirm the taskbar shows the stacked sheets, not the old bevel icon |
+| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-stack` | PENDING visual confirmation with the D-059 artwork. The 0.1.1 package installs its own `LiNote.desktop` with `Icon=linote` and the regenerated PNGs at 32, 128, 256 and 512 px; the development entry and `linote-stack` PNGs are also installed and `kiconfinder6` resolves the 256 px file. Relaunch and confirm the taskbar shows the stacked sheets, not the old bevel icon |
 | 25 | Drag the window; resize from every edge | needs pointer drag | NOT RUN — `start_dragging`/`start_resize_dragging` paths are wired but cannot be injected here |
 | 26 | App mark before the first tab; muted orange accent | active-window screenshot | PASS for placement and accent — the mark sits left of the first tab, and the tab line / mode switch / status dot use `#efa97e` in dark mode. The screenshot predates D-059; the mark now draws the stacked sheets, guarded by `AppMark.test.tsx` |
 | 27 | Menu bar holds File, Edit, View, Help only; spell checking under Edit | active-window screenshot + AT-SPI on the real window | PASS — no Tools or Format triggers; opening Edit shows `Disable spell checking` and `Spell check settings…` |
@@ -74,9 +74,10 @@ annotation.
 | DEB dependency resolution | PASS — `apt-get install -s` on Debian 13 resolves the package without conflicts |
 | AppImage launch | PASS — started on Fedora 44 Wayland with `XDG_DATA_HOME` pointed at a temporary directory; created `dev.linote.app/linote.db` and stayed running |
 | AppImage self-containment | **Not claimed** — WebKitGTK is not bundled and remains a host requirement |
-| Install a package on this desktop and launch from the menu | **Not run** — needs root; the checked-in `scripts/release/install.sh` and the commands in the README cover it |
+| Install a package on this desktop and launch from the menu | PASS — in-place RPM upgrade from 0.1.0 to 0.1.1 on Fedora 44 (KDE Plasma 6, Wayland), then launched from the menu. `rpm -q li-note` reports `0.1.1-1.x86_64` and `rpm -V li-note` reports no modified packaged files; the product owner confirmed the upgraded application starts and works normally, with existing notes and settings preserved |
+| RPM in-place upgrade keeps user data | PASS — the upgrade replaced only packaged files; `~/.local/share/dev.linote.app/linote.db` and the restored session survived, and the 0.1.1 window opens without the earlier startup flash |
 | Debian 13 desktop install/launch/dialogs/print | **Not run** — no Debian desktop session available |
-| Update check against a published manifest | **Not run** — no release origin exists; parsing, ordering and rejection rules are covered by Rust unit tests and the dialog by Vitest |
+| Update check against a published manifest | **Not yet observed** — `update.json` is published for v0.1.1 and points 0.1.0 installs at the release page, but no scheduled in-app check has been observed against it; parsing, ordering and rejection rules are covered by Rust unit tests and the dialog by Vitest |
 
 ## Not executable in this environment
 
