@@ -1,8 +1,8 @@
 # Design Guidelines
 
-LiNote should feel familiar and quick, drawing primarily from Windows Notepad's tabbed workflow while using a modern Linux desktop visual style. The interface keeps the note as the focus. See [README.md](README.md) for product scope and [ARCHITECTURE.md](ARCHITECTURE.md) for UI boundaries.
+LiNote should feel familiar and quick, drawing primarily from Windows Notepad's tabbed workflow while using a modern Linux desktop visual style. The interface keeps the note as the focus. See [ARCHITECTURE.md](ARCHITECTURE.md) for UI boundaries and [DECISIONS.md](DECISIONS.md) for product choices.
 
-Phases 1–2 implement the design system, application shell, and production rich/plain editor. The editor is the centrepiece; chrome stays quiet and stable while writing.
+The design system, application shell, and production rich/plain editor are implemented. The editor is the centrepiece; chrome stays quiet and stable while writing.
 
 ## Layout
 
@@ -81,11 +81,11 @@ page background because it has no desktop behind it.
 | `--font-mono` | Developer prototype and shortcuts if needed |
 | `--text-2xs` / `--text-xs` / `--text-sm` / `--text-md` / `--text-lg` | 10 / 11 / 12 / 13 / 15px |
 | `--text-xl` / `--text-2xl` | 18 / 22px |
-| `--editor-font-size` | 15px placeholder for the Phase 2 editor |
+| `--editor-font-size` | 15px placeholder for the editor |
 | `--weight-regular` / `--weight-medium` / `--weight-semibold` | 400 / 500 / 600 |
 | `--leading-tight` / `--leading-normal` / `--leading-relaxed` | 1.2 / 1.5 / 1.65 |
 
-Body UI text is 13px. Menus and toolbar labels are 12px. Status bar text is 11px. Writing text will be 15px with relaxed leading in Phase 2; users will be able to change editor font and size later.
+Body UI text is 13px. Menus and toolbar labels are 12px. Status bar text is 11px. Writing text is 15px with relaxed leading; the formatting toolbar changes editor font and size.
 
 ### Other tokens
 
@@ -151,7 +151,7 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 - **Recovery warnings:** unreadable stored documents or load failures show a compact dismissible error above the writing surface (or the empty state for load failure). Never silently replace data.
 - **Loading:** while SQLite restoration is in progress, show a quiet “Loading notes…” rather than an empty state flash.
 
-## Phase boundaries
+## Implemented boundaries
 
 - Rich/plain editing, selection-aware toolbar, history, statistics, links, zoom, persistent notes, tab lifecycle, retention Undo, session recovery, settings migration, and single-instance behavior are implemented.
 - External `.txt`/`.md` Open, Import, Save, and Save As use native dialogs and the existing menu/dialog tokens. Loss and conflict confirmations state what changes and keep the destructive action secondary to Cancel. File-associated tabs show the filename and an unsaved-external indicator; temporary notes remain distinguishable.
@@ -164,8 +164,8 @@ Avoid decorative gradients, oversized headers, card grids in the production shel
 - Spell suggestions use the existing context-menu pattern; underlines use the danger token and are decorations only. Spelling is configured inside the Settings panel (one enable switch and a language select with installation guidance) rather than a second dialog. Checkboxes and switches are drawn from neutral text tokens with an SVG tick or thumb, never from the accent colour.
 - Row numbers are a preference, off by default. Plain mode numbers newline-separated lines (a wrapped line keeps one number, placed at its first visual row) and rich mode numbers each textblock. Both gutters use muted `--text-xs` tabular figures centred on the row in a 40px margin at the edge of the writing surface, never enter the document model, and are omitted from print/PDF. Rich gutter geometry is measured in the layout phase so a mode switch never paints an empty gutter for a frame. Rich paragraphs carry no inter-paragraph margin, so a paragraph is one row of the same 1.7 leading as plain text; headings keep their own scale.
 - Print/PDF output is deliberately light and document-only: A4, readable serif body text, dark text on white, no chrome/decorations, and no screen-theme colours. Backup/restore dialogs use the standard destructive-confirmation pattern, with Cancel focused and a clear statement that the workspace is replaced.
-- The Phase 0 editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
+- The technical editor/database prototype remains at `#/prototype`, lazy-loaded and outside the production shell.
 
-## Acceptance review
+## Design review
 
-Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Phase 3 reviewed native migration/empty/restored workspace states, the single-instance process behavior, and formatted light/dark/640×480 Chromium previews including the Undo toast; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+Before release, review screenshots and hands-on flows in both themes, keyboard-only use, narrow-window layout, long tab names, many tabs, editor zoom/font sizes, persistence failures, Undo timing, and screen-reader labels. Earlier reviews covered native migration, empty and restored workspace states, the single-instance process behaviour, and formatted light/dark/640×480 Chromium previews including the Undo toast.

@@ -49,7 +49,7 @@ export interface PlainProjection {
 export const INTERNAL_DOCUMENT_FORMAT = 'linote-document';
 export const INTERNAL_DOCUMENT_FORMAT_VERSION = 1;
 export const DOCUMENT_SCHEMA_VERSION = 2;
-/** Version 1 documents load with schema defaults for the added Phase 2 attributes. */
+/** Version 1 documents load with schema defaults for the added formatting attributes. */
 export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1, 2];
 
 export class DocumentFormatError extends Error {
@@ -150,7 +150,7 @@ export function flattenDocument(document: PMNode): FlatBlock[] {
           const paragraph = item.child(childIndex);
           if (paragraph.type !== paragraphType) {
             throw new DocumentFormatError(
-              'Nested list content is not supported in the Phase 0 schema',
+              'Nested list content is not supported in the document schema',
             );
           }
           blocks.push({
@@ -603,7 +603,7 @@ function mark(name: string, attrs?: Record<string, unknown>): Mark {
   return type.create(attrs);
 }
 
-/** Sample document used by the Phase 0 validation harness and tests. */
+/** Sample document used by the technical prototype and tests. */
 export function createSampleDocument(): PMNode {
   const bold = mark('bold');
   const italic = mark('italic');
@@ -832,7 +832,7 @@ function renderInline(node: PMNode): string {
 
 /**
  * Minimal, escaping renderer for the validation harness. It only emits the tags in
- * the Phase 0 schema and drops unsafe link protocols, so note content can never be
+ * the document schema and drops unsafe link protocols, so note content can never be
  * injected as raw HTML.
  */
 export function renderDocumentToHtml(document: PMNode): string {

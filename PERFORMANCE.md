@@ -1,6 +1,6 @@
 # Performance Baseline
 
-Measured on the development machine during Phase 6. These are observed numbers, not
+Measured on the development machine. These are observed numbers, not
 targets, and no optimisation was applied based on them: every measured path is well
 inside the range where a user perceives no delay. The numbers exist so a future
 regression can be recognised and so claims in the README stay honest.
@@ -127,7 +127,7 @@ external requirement:
 | Mode switch on 50,000 words | < 100 ms |
 | Backup of a realistic workspace | < 500 ms |
 
-No Phase 6 change was made to chase these: current results are already inside them.
+No change was made to chase these: current results are already inside them.
 The only optimisation-related hardening was bounding work rather than speeding it up
 (spell chunking, archive/entry size limits, streaming hashes instead of reading a
 whole database into memory).

@@ -26,7 +26,7 @@ Current runtime dependencies and rationale:
 - `react`, `react-dom` — application UI.
 - `@tauri-apps/api` — typed IPC client; no plugins with broad permissions.
 - `prosemirror-model`, `prosemirror-state`, `prosemirror-transform`, `prosemirror-history`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-schema-list` — the official ProseMirror packages for the canonical document, editing surface, commands, and history. They share one schema and replace a larger editor framework; new editor extensions require justification.
-- `lucide-react` — one consistent, tree-shaken SVG icon system. Added in Phase 1 instead of mixing hand-drawn SVGs; it has no runtime network or telemetry behaviour.
+- `lucide-react` — one consistent, tree-shaken SVG icon system. Added instead of mixing hand-drawn SVGs; it has no runtime network or telemetry behaviour.
 - `tauri-plugin-single-instance` (Rust) — official Tauri mechanism for one process/workspace and focusing the existing window. No extra capabilities or network behaviour.
 - `markdown-it` (frontend) — CommonMark 0.30 parser for Markdown import. A maintained parser avoids a hand-written, escape-sensitive CommonMark implementation; HTML is disabled, linkify/typographer are off, and it is lazy-loaded only when a Markdown file is opened or saved. MIT licensed, no telemetry or network behaviour. See D-039.
 - `@types/markdown-it` (development) — type declarations for the parser.
@@ -41,11 +41,16 @@ Current runtime dependencies and rationale:
 
 Development-only tools (Vite, TypeScript, ESLint, Prettier, Vitest, Testing Library, Playwright, `@types/markdown-it`, `fast-check`) are not shipped in the application bundle. `proptest` is a Rust dev-dependency for the property tests and is likewise absent from release builds.
 
-## Audit results (Phase 7)
+## Audit results (current)
 
-`npm audit --audit-level=high`: 0 vulnerabilities. `cargo audit`: the same 6 documented warnings as Phase 6 (unmaintained/unsound advisories in Tauri's GTK/D-Bus stack, no reachable path); the new `reqwest`, `semver` and rustls dependencies add no advisory.
+`npm audit --audit-level=high`: 0 vulnerabilities. `cargo audit`: the same 6 documented warnings as the earlier audit (unmaintained/unsound advisories in Tauri's GTK/D-Bus stack, no reachable path); the new `reqwest`, `semver` and rustls dependencies add no advisory.
 
-## Audit results (Phase 6)
+Third-party attribution ships with every package: `THIRD_PARTY_NOTICES.md` is generated from
+`Cargo.lock` and `package-lock.json` by `npm run notices`, lists every crate and bundled npm
+package with its licence, and embeds the distinct licence texts those packages ship. The release
+test fails when a locked dependency is missing from the file.
+
+## Earlier audit results
 
 - `npm audit --audit-level=high`: 0 vulnerabilities.
 - `cargo audit` 0.23.0: 0 vulnerabilities after the `zip` 9 upgrade. Remaining entries are warnings only: `glib` 0.18.5 (unsound iterator impls, unused API; blocked by Tauri's gtk-rs generation), and unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive` (transitive through Tauri and its single-instance plugin). Dispositions are recorded in SECURITY_AUDIT.md.
@@ -58,7 +63,7 @@ System packages used at runtime, not bundled: Shell Hunspell dictionaries for sp
 
 - Review updates on a regular cadence and before each release; avoid bulk upgrades without running the full web and Rust gates.
 - Keep major upgrades in their own change so regressions are attributable.
-- Run `npm audit --audit-level=high` before release. Rust auditing (`cargo audit` or `cargo deny`) is required before the first release and is currently tracked for Phase 6.
+- Run `npm audit --audit-level=high` before release. Rust auditing (`cargo audit` or `cargo deny`) is required before the first release and is planned before the first release.
 - An update that introduces a new install script, native binary, telemetry, or network call requires the same review as a new dependency.
 
 ## Removal
@@ -69,4 +74,4 @@ Remove dependencies that become unused; do not keep a package “just in case”
 
 - No secrets or registry tokens belong in the repository.
 - CI installs from committed lockfiles with read-only repository permissions.
-- Release signing keys and credentials are never committed; release signing is a Phase 7 concern.
+- Release signing keys and credentials are never committed; release signing is a separate release concern.

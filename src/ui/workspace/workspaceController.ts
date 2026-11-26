@@ -989,7 +989,7 @@ export class WorkspaceController {
     }
 
     // Closing a file-associated tab must not silently discard edits that were
-    // never written to the external file. Temporary notes keep Phase 3 behaviour.
+    // never written to the external file. Temporary notes keep the normal close/Undo behaviour.
     for (const id of noteIds) {
       const tab = this.findTab(id);
       const external = tab?.session.external;

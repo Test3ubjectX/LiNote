@@ -2,13 +2,13 @@
 
 ## Status and intent
 
-Phases 0–2 established the Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine. Phase 3 made the workspace persistent in SQLite. Phase 4 added explicit external file operations for standard `.txt` and `.md` files only. Phase 5 adds find/replace, offline spell checking, document printing/PDF export, and local backup/restore. The canonical rich document remains in SQLite; there is no proprietary external document format.
+The Tauri/React/Rust foundation, the design system and shell, and the rich/plain editing engine came first. The workspace is persistent in SQLite, external file operations are explicit and limited to standard `.txt` and `.md` files, and find/replace, offline spell checking, document printing/PDF export, and local backup/restore are implemented. The canonical rich document remains in SQLite; there is no proprietary external document format.
 
 ## System shape
 
 ```text
 React root (src/main.tsx, src/Root.tsx)
-  ├─ #/prototype (lazy) ── Phase 0 validation harness
+  ├─ #/prototype (lazy) ── technical validation harness
   └─ Application shell (src/ui)
        ├─ ThemeProvider / appearance settings service
        ├─ TabBar / MenuBar / FormattingToolbar / StatusBar / UndoToast
@@ -35,7 +35,7 @@ External files (src/lib/files + src-tauri/src/file_io.rs)
   ├─ fingerprint conflict detection
   └─ atomic writes (temporary file + rename)
 
-Productivity (Phase 5)
+Productivity
   ├─ Find/replace: pure search + undoable ProseMirror replacement + FindBar
   ├─ Spell: local Hunspell parsing (spellbook) + search/spell decoration plugins
   ├─ Print/PDF: print-only portal + WebKit print operation
@@ -53,7 +53,7 @@ Productivity (Phase 5)
 
 ### Schema (version 3)
 
-Migration 1 is the Phase 0 `validation_records` table. Migration 2 adds the Phase 3 tables; migration 3 adds nullable external-file association columns. `PRAGMA user_version` tracks the version; a newer database is rejected instead of downgraded.
+Migration 1 is the original `validation_records` table. Migration 2 adds the notes, tabs, settings and retention tables; migration 3 adds nullable external-file association columns. `PRAGMA user_version` tracks the version; a newer database is rejected instead of downgraded.
 
 ```sql
 notes (
@@ -113,9 +113,9 @@ Indexes cover note modification time, tab order, and pending-close expiry. List 
 
 - Each migration runs in its own transaction and updates `user_version` inside that transaction.
 - A failed migration rolls back completely; tests cover conflicting tables leaving the previous version intact.
-- Phase 0 and Phase 3 databases migrate in place with notes, tabs, and validation rows intact.
+- Databases from earlier builds migrate in place with notes, tabs, and validation rows intact.
 - Fresh databases run all migrations; reopening an already migrated database is a no-op.
-- Phase 4 creates no duplicate user-format data: existing notes stay temporary with NULL external columns.
+- The file-association migration creates no duplicate user-format data: existing notes stay temporary with NULL external columns.
 
 ### Repository boundaries
 
@@ -201,7 +201,7 @@ The single flush path reconciles a pending plain draft before writing:
 
 Autosave reconciliation uses `addToHistory: false` (so background saves do not fill undo history); an explicit mode switch reconciles as a normal undoable step. A draft cannot be lost simply because the 500 ms debounce had not elapsed before a tab switch/close: those paths flush first and abort the operation if the save fails.
 
-## Productivity features (Phase 5)
+## Productivity features
 
 ### Find and replace
 
@@ -227,7 +227,7 @@ Backups use a ZIP container with `manifest.json` and `linote.db`. The database i
 
 Restore accepts only `formatVersion: 1`, a schema no newer than the build, exactly the expected entries, no symlinks, bounded uncompressed sizes, and a matching checksum. The database is extracted into a private staging directory, migrated if older, and integrity-checked. The live database is copied to `linote.db.pre-restore` and a `restore.pending` marker is written before the SQLite backup API replaces its contents. A failed copy is rolled back from the safety copy. Startup checks an interrupted marker and prefers the safety copy when the live database is missing or corrupt. Successful restore reloads the WebView so all repositories and sessions reinitialise. No merge path exists.
 
-### Update notification (Phase 7)
+### Update notification
 
 `src-tauri/src/update.rs` owns the whole network surface for updates. It resolves one manifest URL (`LINOTE_UPDATE_MANIFEST_URL`, compiled in by the release workflow or supplied at runtime for verification), fetches it with a blocking `reqwest` client on a `spawn_blocking` thread, and validates `schema == 1`, a semver version and an HTTPS release URL on the manifest's host. The body is capped at 64 KiB and the request at 8 s. Versions are compared with the `semver` crate, so prereleases sort correctly.
 
@@ -248,7 +248,7 @@ External saving is a separate, explicit workflow and never runs from the autosav
 
 Saves are serialised per note through the same controller mutation chain as tab operations. Typing during a write leaves an unpersisted in-memory change; the external dirty flag compares the current document with the captured one so the tab still shows unsaved external changes. A failed write never updates metadata or claims success. Reload replaces the canonical document only after confirmation and persists it through the normal revision-checked path.
 
-Closing a file-associated tab whose external file is stale prompts Save/Discard/Cancel after the normal flush. Cancel keeps the tab open; Save runs the normal external-save workflow (including loss and conflict dialogs) and aborts the close if it does not complete. Discard is an explicit user decision. Temporary notes retain the Phase 3 close/Undo flow without this prompt.
+Closing a file-associated tab whose external file is stale prompts Save/Discard/Cancel after the normal flush. Cancel keeps the tab open; Save runs the normal external-save workflow (including loss and conflict dialogs) and aborts the close if it does not complete. Discard is an explicit user decision. Temporary notes retain the normal close/Undo flow without this prompt.
 
 ## Tab lifecycle and close retention
 
@@ -276,7 +276,7 @@ JSON value under the `appearance` setting, parsed field by field so a single inv
 field falls back to its default without discarding the others. Font family and size are
 not appearance preferences: the formatting toolbar applies them to the selection as
 `font_family`/`font_size` marks, so text styling lives with the text it affects. The
-Phase 1 local-storage value migrates once and remains a mirror for browser preview.
+older local-storage value migrates once and remains a mirror for browser preview.
 Per-tab zoom is session state, not a persisted preference. New tabs and TXT files open
 in plain-text mode (`DEFAULT_EDITING_MODE`); Markdown opens rich because the file
 carries structure.
@@ -285,7 +285,7 @@ carries structure.
 
 - `main.tsx` awaits `loadPersistedAppearance` before the first render.
 - If SQLite has `settings.appearance`, it wins; invalid fields fall back per-field.
-- If absent, the Phase 1 `linote.appearance.v1` local value is validated, written to SQLite, and returned. Local storage is retained only as a mirror/fallback; later startups read SQLite and do not re-import stale local values.
+- If absent, the `linote.appearance.v1` local value is validated, written to SQLite, and returned. Local storage is retained only as a mirror/fallback; later startups read SQLite and do not re-import stale local values.
 - Theme/accent changes update both SQLite and the local mirror.
 
 ## Single-instance lifecycle
@@ -312,9 +312,9 @@ development checkout therefore needs a matching user-level
 `~/.local/share/applications/dev.linote.app.desktop` entry to show the icon in the
 taskbar instead of the compositor's generic Wayland fallback.
 
-## Editor architecture (Phases 0–2)
+## Editor architecture
 
-The production editor uses raw ProseMirror (D-025) with the canonical schema v2: paragraphs, headings 1–3, flat lists, and bold/italic/underline/strikethrough/link/colour/highlight/font-family/font-size/alignment marks. Plain mode is a projection; replacement edits are reconciled with line anchors → token anchors → character alignment. Unchanged content keeps marks/alignment; inserted characters inherit nearest marks; completely rewritten lines lose marks; new lines are paragraphs; splits/merges follow the documented block rules. The rendering and reconciliation guarantees/limitations from Phase 2 remain unchanged.
+The production editor uses raw ProseMirror (D-025) with the canonical schema v2: paragraphs, headings 1–3, flat lists, and bold/italic/underline/strikethrough/link/colour/highlight/font-family/font-size/alignment marks. Plain mode is a projection; replacement edits are reconciled with line anchors → token anchors → character alignment. Unchanged content keeps marks/alignment; inserted characters inherit nearest marks; completely rewritten lines lose marks; new lines are paragraphs; splits/merges follow the documented block rules. The rendering and reconciliation guarantees and limitations are unchanged.
 
 ## Security boundaries
 
@@ -336,17 +336,17 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 
 ## Testing and performance
 
-- **Rust:** store tests cover fresh creation, migrations from Phase 0 and Phase 3, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, external associations, and persistence across reopen. `file_io` tests cover BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflicts, deletion, and temporary-file cleanup.
+- **Rust:** store tests cover fresh creation, migrations from earlier schema versions, failed migration rollback, schema rejection, CRUD, revision conflicts, rename validation, reordering, close retention/undo/expiry, cascade/foreign keys, repair, settings, external associations, and persistence across reopen. `file_io` tests cover BOM/CRLF, invalid UTF-8/UTF-16, size and path limits, traversal, symlinks, read-only files, atomic writes, conflicts, deletion, and temporary-file cleanup.
 - **Vitest:** schema/editor/reconciliation regressions, TXT/Markdown codecs and escaping, formatting-loss reporting, search/matching and undoable rich replacement, spell hooks/decorations/preferences, print HTML rendering, backup/restore dialogs, appearance migration, controller autosave/flush/restore/retention/recovery, external Open/Import/Save/Save As/conflict/reload/race flows, file dialogs, tab components, status, shortcuts, and shell.
 - **Playwright (Chromium preview):** create/rename/reorder by drag, reload restoration, independent notes, formatting/mode round-trips, close/Undo, plain-mode reload, find/replace in rich and plain mode (including native undo), overflow/narrow layout, file menu actions, prototype regression. Native dialogs, printing, PDF export, and dictionary selection are not automatable here; services are injected in tests.
 - **Native checks:** v2→v3 migration with data preserved, settings import row, single-instance process count, restored existing workspace, file modes 0700/0600, and installed Hunspell dictionary loading.
-- **Property-based tests (Phase 6):** `proptest` for document envelopes, titles, settings, identifiers, backup paths and PDF paths; `fast-check` for document round-trips, projection reconciliation idempotence, search/replace invariants, text normalisation and Markdown import/re-encode stability.
-- **Performance harnesses (Phase 6):** opt-in Vitest engine measurements, ignored Cargo persistence and backup baselines in release mode, and `scripts/perf/startup.sh` for cold start. Results are recorded in PERFORMANCE.md rather than asserted as thresholds.
-- **Native desktop verification (Phase 6):** launch/rendering in light and dark, workspace restoration, per-tab failure isolation, load-failure banner, plain-mode spell underlines cross-checked against `hunspell -l`, `SIGKILL` crash recovery, single-instance process count, and a real WebKit PDF artifact. Menu/dialog interaction is documented as unverified in NATIVE_VERIFICATION.md.
+- **Property-based tests:** `proptest` for document envelopes, titles, settings, identifiers, backup paths and PDF paths; `fast-check` for document round-trips, projection reconciliation idempotence, search/replace invariants, text normalisation and Markdown import/re-encode stability.
+- **Performance harnesses:** opt-in Vitest engine measurements, ignored Cargo persistence and backup baselines in release mode, and `scripts/perf/startup.sh` for cold start. Results are recorded in PERFORMANCE.md rather than asserted as thresholds.
+- **Native desktop verification:** launch/rendering in light and dark, workspace restoration, per-tab failure isolation, load-failure banner, plain-mode spell underlines cross-checked against `hunspell -l`, `SIGKILL` crash recovery, single-instance process count, and a real WebKit PDF artifact. Menu/dialog interaction is documented as unverified in NATIVE_VERIFICATION.md.
 
-Measured Phase 2 document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Phase 3/4 startup, autosave, and external-save latency were not separately profiled; file work is asynchronous and off the UI thread. Markdown parsing is bounded by the 10 MiB file limit, a 100,000-block limit, and markdown-it's nesting limit. The added Markdown parser increases the frontend bundle; this is recorded rather than hidden.
+Measured document-engine performance remains applicable (5,000 words: projection ~1.96 ms, reconciliation ~4.4 ms, statistics ~0.84 ms). Startup, autosave, and external-save latency were not separately profiled; file work is asynchronous and off the UI thread. Markdown parsing is bounded by the 10 MiB file limit, a 100,000-block limit, and markdown-it's nesting limit. The added Markdown parser increases the frontend bundle; this is recorded rather than hidden.
 
-Phase 5 spell checks are debounced 450 ms and send only uncached unique words; searches are literal `indexOf`/regex scans of the active document (no second representation); rich replacements use one transaction; backup/PDF work runs on Rust threads and is awaited without blocking the WebView. The main bundle grew with the Phase 5 UI but remains below the previous 500 kB warning threshold; Markdown remains lazily loaded. No Phase 5 profiler measurements were taken, so no optimisation is claimed beyond these bounds.
+Spell checks are debounced 450 ms and send only uncached unique words; searches are literal `indexOf`/regex scans of the active document (no second representation); rich replacements use one transaction; backup/PDF work runs on Rust threads and is awaited without blocking the WebView. The main bundle grew with the productivity UI but remains below the previous 500 kB warning threshold; Markdown remains lazily loaded. No profiler measurements of these features were taken, so no optimisation is claimed beyond these bounds.
 
 ## Project structure
 
@@ -360,7 +360,7 @@ src/lib/backend.ts           Typed Tauri command wrapper
 src/editor/                  Schema/model/reconciliation/commands/statistics/view
 src/editor/formats/          TXT and Markdown codecs, loss detection, file-name helpers
 src/editor/                  Search/replacement, spell/search decoration plugins
-src/dev/                     Phase 0 prototype at #/prototype
+src/dev/                     technical prototype at #/prototype
 src/lib/files/               File service contract, Tauri client, interaction types
 src/lib/spell/               Spell service contract/client and DTOs
 src/lib/printing/            Print/PDF service contract/client

@@ -24,15 +24,15 @@ use thiserror::Error;
 
 /// Schema version recorded in `PRAGMA user_version`.
 ///
-/// 1 = Phase 0 validation table; 2 = Phase 3 notes/workspace/settings/pending
-/// closes; 3 = Phase 4 external TXT/Markdown file association metadata.
+/// 1 = validation table; 2 = notes/workspace/settings/pending
+/// closes; 3 = external TXT/Markdown file association metadata.
 pub const SCHEMA_VERSION: i32 = 3;
 
 /// How long a closed temporary note remains recoverable.
 pub const CLOSE_RETENTION_MS: i64 = 5_000;
 
 /// Internal notes are local text documents, not arbitrary attachments. The
-/// Phase 4 file limit is 10 MiB; JSON escaping can expand text, so the stored
+/// The external-file limit is 10 MiB; JSON escaping can expand text, so the stored
 /// envelope allows 32 MiB.
 pub const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_TITLE_BYTES: usize = 200;
@@ -220,7 +220,7 @@ impl Store {
         Ok(())
     }
 
-    // ----- Phase 0 validation records (retained for the developer prototype) -----
+    // ----- validation records (retained for the developer prototype) -----
 
     fn validate(label: &str, value: &str) -> Result<(), StoreError> {
         if label.trim().is_empty() {
@@ -568,7 +568,7 @@ mod tests {
     fn validation_records_still_work_after_migration() {
         let store = Store::open_in_memory().expect("store");
         let created = store
-            .create_validation_record("phase-0", "value")
+            .create_validation_record("validation-1", "value")
             .expect("create");
         assert_eq!(
             store

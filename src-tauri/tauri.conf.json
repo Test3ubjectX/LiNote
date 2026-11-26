@@ -43,19 +43,22 @@
       "deb": {
         "section": "editors",
         "files": {
-          "/usr/share/doc/li-note/copyright": "../packaging/debian/copyright"
+          "/usr/share/doc/li-note/copyright": "../packaging/debian/copyright",
+          "/usr/share/doc/li-note/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
         }
       },
       "rpm": {
         "files": {
-          "/usr/share/licenses/li-note/LICENSE": "../LICENSE"
+          "/usr/share/licenses/li-note/LICENSE": "../LICENSE",
+          "/usr/share/licenses/li-note/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
         }
       },
       "appimage": {
         "bundleMediaFramework": false,
         "files": {
           "usr/share/doc/li-note/copyright": "../packaging/debian/copyright",
-          "usr/share/licenses/li-note/LICENSE": "../LICENSE"
+          "usr/share/licenses/li-note/LICENSE": "../LICENSE",
+          "usr/share/doc/li-note/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
         }
       }
     }

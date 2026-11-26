@@ -15,7 +15,7 @@ if (!container) {
 // desktop through them; the browser preview keeps an opaque page background.
 if (isTauriRuntime()) document.documentElement.dataset['runtime'] = 'desktop';
 
-// Load DB-backed appearance (migrating the Phase 1 local-storage value once)
+// Load DB-backed appearance (migrating the earlier local-storage value once)
 // before the first paint so the correct theme is applied without a flash.
 const initialAppearance = await loadPersistedAppearance();
 

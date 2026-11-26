@@ -831,7 +831,7 @@ test('handles tab overflow without widening the window', async ({ page }) => {
   expect(layout.pageWidth).toBeLessThanOrEqual(layout.viewportWidth);
 });
 
-test('keeps the Phase 0 validation harness at the prototype route', async ({ page }) => {
+test('keeps the technical validation harness at the prototype route', async ({ page }) => {
   await page.goto('/#/prototype');
 
   await expect(page.getByRole('heading', { name: 'LiNote document prototype' })).toBeVisible();

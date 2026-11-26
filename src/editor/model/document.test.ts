@@ -289,7 +289,7 @@ describe('plain-text reconciliation', () => {
   });
 });
 
-describe('Phase 2 schema expansion', () => {
+describe('schema expansion', () => {
   it('round-trips alignment, strike, highlight, font family, and font size', () => {
     const doc = linoteSchema.nodes['doc'];
     const paragraph = linoteSchema.nodes['paragraph'];

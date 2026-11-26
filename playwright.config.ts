@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Phase 0 end-to-end coverage exercises the Vite production bundle in Chromium.
+// End-to-end coverage exercises the Vite production bundle in Chromium.
 // Native Tauri windows need tauri-driver + WebKitWebDriver, which is not part of
 // this environment; the Rust/SQLite path is covered by cargo tests instead.
 export default defineConfig({

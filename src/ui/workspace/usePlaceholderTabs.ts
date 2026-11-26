@@ -7,8 +7,8 @@ export interface PlaceholderTab {
 }
 
 /**
- * Representative data for the Phase 1 interface. Tabs live only in this hook's
- * state: nothing is persisted and no document is created until Phase 2/3.
+ * Representative data for the placeholder interface. Tabs live only in this hook's
+ * state: nothing is persisted and no document is created in the placeholder shell.
  */
 export const INITIAL_PLACEHOLDER_TABS: readonly PlaceholderTab[] = [
   { id: 'welcome', title: 'Welcome to LiNote', unsaved: false },

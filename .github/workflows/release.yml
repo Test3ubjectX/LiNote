@@ -120,8 +120,12 @@ jobs:
           cp target/release/bundle/deb/*.deb release/
           cp target/release/bundle/rpm/*.rpm release/
           cp target/release/bundle/appimage/*.AppImage release/
+          # The installer is published as an asset so a user needs no checkout to
+          # verify and install a release. It is checksummed like every package.
+          cp scripts/release/install.sh release/
+          chmod +x release/install.sh
           cd release
-          sha256sum ./*.deb ./*.rpm ./*.AppImage | sed 's#  \./#  #' > SHA256SUMS
+          sha256sum ./*.deb ./*.rpm ./*.AppImage ./install.sh | sed 's#  \./#  #' > SHA256SUMS
 
       - name: Write release notes and update manifest
         run: |
@@ -176,5 +180,6 @@ jobs:
           fi
           gh release create "$TAG" \
             release/*.deb release/*.rpm release/*.AppImage \
+            release/install.sh \
             release/SHA256SUMS release/update.json \
             "${args[@]}"

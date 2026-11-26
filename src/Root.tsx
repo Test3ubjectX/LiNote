@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { App } from './app/App';
 import type { AppearancePreferences } from './ui/theme/appearanceSettings';
 
-// The Phase 0 harness and its CSS are split out so they never load in the
+// The technical prototype and its CSS are split out so they never load in the
 // production shell's initial bundle.
 const PrototypePage = lazy(() =>
   import('./dev/PrototypePage').then((module) => ({ default: module.PrototypePage })),
@@ -13,7 +13,7 @@ function readRoute(): 'app' | 'prototype' {
 }
 
 /**
- * Tiny hash switch so the Phase 0 validation harness remains reachable at
+ * Tiny hash switch so the technical validation harness remains reachable at
  * `#/prototype` without shipping a router dependency or surfacing developer
  * tooling in the production shell.
  */

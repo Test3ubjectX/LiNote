@@ -17,9 +17,9 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     while version < SCHEMA_VERSION {
         let transaction = connection.transaction()?;
         match version {
-            0 => migration_phase0(&transaction)?,
-            1 => migration_phase3(&transaction)?,
-            2 => migration_phase4(&transaction)?,
+            0 => migration_initial_schema(&transaction)?,
+            1 => migration_workspace_schema(&transaction)?,
+            2 => migration_file_schema(&transaction)?,
             _ => {
                 return Err(StoreError::UnsupportedSchema {
                     found: version,
@@ -35,7 +35,7 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn migration_phase0(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+fn migration_initial_schema(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     transaction.execute_batch(
         "CREATE TABLE validation_records (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,7 +47,7 @@ fn migration_phase0(transaction: &rusqlite::Transaction<'_>) -> Result<(), Store
     Ok(())
 }
 
-fn migration_phase3(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+fn migration_workspace_schema(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     transaction.execute_batch(
         "CREATE TABLE notes (
              id TEXT PRIMARY KEY NOT NULL,
@@ -105,9 +105,9 @@ fn migration_phase3(transaction: &rusqlite::Transaction<'_>) -> Result<(), Store
     Ok(())
 }
 
-/// Phase 4 adds optional external-file association metadata. Existing notes stay
+/// The file-association migration adds optional external-file association metadata. Existing notes stay
 /// temporary with NULL columns; no row is rewritten.
-fn migration_phase4(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
+fn migration_file_schema(transaction: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     transaction.execute_batch(
         "ALTER TABLE notes ADD COLUMN external_path TEXT NULL;
          ALTER TABLE notes ADD COLUMN external_format TEXT NULL
@@ -129,15 +129,15 @@ mod tests {
     use rusqlite::Connection;
     use tempfile::TempDir;
 
-    /// Builds the exact Phase 3 schema (version 2) with one open note and tab.
-    fn phase3_database(path: &std::path::Path) {
+    /// Builds the exact notes/workspace schema (version 2) with one open note and tab.
+    fn workspace_schema_database(path: &std::path::Path) {
         let mut connection = Connection::open(path).expect("open raw");
         connection
             .execute_batch("PRAGMA foreign_keys = ON;")
             .expect("pragma");
         let transaction = connection.transaction().expect("transaction");
-        migration_phase0(&transaction).expect("phase 0 migration");
-        migration_phase3(&transaction).expect("phase 3 migration");
+        migration_initial_schema(&transaction).expect("initial migration");
+        migration_workspace_schema(&transaction).expect("workspace migration");
         transaction
             .execute(
                 "INSERT INTO notes
@@ -146,7 +146,7 @@ mod tests {
                  VALUES (?1, ?2, ?3, 2, 'rich', 0, 1, 1, 1, 1)",
                 params![
                     "11111111-1111-4111-8111-111111111111",
-                    "Phase 3 note",
+                    "Existing note",
                     r#"{"format":"linote-document","formatVersion":1,"schemaVersion":2,"document":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"kept"}]}]}}"#
                 ],
             )
@@ -165,7 +165,7 @@ mod tests {
         transaction.commit().expect("commit");
     }
 
-    fn phase0_database(path: &std::path::Path) {
+    fn initial_schema_database(path: &std::path::Path) {
         let connection = Connection::open(path).expect("open raw");
         connection
             .execute_batch(
@@ -178,14 +178,14 @@ mod tests {
                  INSERT INTO validation_records (label, value) VALUES ('legacy', 'kept');
                  PRAGMA user_version = 1;",
             )
-            .expect("phase 0 schema");
+            .expect("initial schema");
     }
 
     #[test]
-    fn migrates_a_phase0_database_and_preserves_its_data() {
+    fn migrates_a_initial_schema_database_and_preserves_its_data() {
         let directory = TempDir::new().expect("temp dir");
         let path = directory.path().join("legacy.db");
-        phase0_database(&path);
+        initial_schema_database(&path);
 
         let store = Store::open(&path).expect("migrate");
         assert_eq!(store.schema_version().expect("version"), SCHEMA_VERSION);
@@ -200,7 +200,7 @@ mod tests {
     fn failed_migration_rolls_back_and_keeps_previous_version() {
         let directory = TempDir::new().expect("temp dir");
         let path = directory.path().join("broken.db");
-        phase0_database(&path);
+        initial_schema_database(&path);
         {
             let connection = Connection::open(&path).expect("open raw");
             connection
@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(
             store.schema_version().expect("version"),
             SCHEMA_VERSION,
-            "fresh databases include the Phase 4 migration"
+            "fresh databases include the file-association migration"
         );
         let mut statement = store
             .connection
@@ -248,10 +248,10 @@ mod tests {
     }
 
     #[test]
-    fn migrates_a_phase3_database_and_keeps_notes_and_tabs() {
+    fn migrates_a_workspace_schema_database_and_keeps_notes_and_tabs() {
         let directory = TempDir::new().expect("temp dir");
-        let path = directory.path().join("phase3.db");
-        phase3_database(&path);
+        let path = directory.path().join("workspace.db");
+        workspace_schema_database(&path);
 
         let mut store = Store::open(&path).expect("migrate");
         assert_eq!(store.schema_version().expect("version"), SCHEMA_VERSION);
@@ -260,7 +260,7 @@ mod tests {
             .get_note("11111111-1111-4111-8111-111111111111")
             .expect("read")
             .expect("note");
-        assert_eq!(note.title, "Phase 3 note");
+        assert_eq!(note.title, "Existing note");
         assert!(note.is_temporary);
         assert!(note.external_path.is_none());
         assert!(note.external_format.is_none());
@@ -276,12 +276,12 @@ mod tests {
     }
 
     #[test]
-    fn failed_phase4_migration_rolls_back_to_version_two() {
+    fn failed_file_migration_rolls_back_to_version_two() {
         let directory = TempDir::new().expect("temp dir");
         let path = directory.path().join("conflict.db");
-        phase3_database(&path);
+        workspace_schema_database(&path);
         {
-            // Pre-existing column makes the first Phase 4 ALTER fail; the whole
+            // Pre-existing column makes the first file-association ALTER fail; the whole
             // migration must roll back, including the columns that would follow.
             let connection = Connection::open(&path).expect("open raw");
             connection

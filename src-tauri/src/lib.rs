@@ -819,7 +819,7 @@ fn exit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-// ----- Phase 0 developer prototype -----
+// ----- developer prototype -----
 
 #[tauri::command]
 fn create_validation_record(

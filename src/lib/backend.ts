@@ -229,7 +229,7 @@ export const backend = {
  */
 export async function runValidationCheck(): Promise<ValidationStep[]> {
   const steps: ValidationStep[] = [];
-  const label = `phase0-check-${Date.now()}`;
+  const label = `validation-check-${Date.now()}`;
 
   const created = await backend.createValidationRecord(label, 'first value');
   steps.push({ action: 'Create', detail: `row ${created.id} written` });

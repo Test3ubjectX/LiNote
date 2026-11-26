@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('appearance settings migration', () => {
-  it('imports valid Phase 1 local settings once and prefers the database later', async () => {
+  it('imports valid earlier local settings once and prefers the database later', async () => {
     const settingsStorage = storage();
     repository = createPreviewRepository(createMemoryStorage());
     setWorkspaceRepositoryForTests(repository);

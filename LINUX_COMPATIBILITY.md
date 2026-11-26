@@ -16,9 +16,9 @@ does not prove a working WebView, print pipeline or dictionary.
 | Fedora / Debian | any | aarch64 | — | Not run | Not run | **Unverified** (no ARM64 hardware) |
 
 “Expected” means the distribution ships the required libraries at compatible
-versions but LiNote was not built or run there during Phase 6.
+versions but LiNote was not built or run there during verification.
 
-## Packages (Phase 7)
+## Packages
 
 | Format | Built on | Metadata / dependency resolution | Installed and launched |
 |---|---|---|---|
@@ -126,8 +126,8 @@ Inside `debian:trixie` (rootless podman, amd64):
 | `ldd` on the release binary | PASS — 155 libraries, 0 missing |
 | `npm run test:run` (Vitest) | FAIL — Debian's Node 20.19 is below Vitest's requirement; not a LiNote defect |
 | Playwright / GUI / printing / dictionaries at runtime | Not run (no display in the container) |
-| `apt-get install -s ./LiNote_0.1.0_amd64.deb` (Phase 7) | PASS — dependency list resolves; no package installed |
-| Package installation and launch (Phase 7) | Not run — requires a Debian desktop session |
+| `apt-get install -s ./LiNote_0.1.0_amd64.deb` | PASS — dependency list resolves; no package installed |
+| Package installation and launch | Not run — requires a Debian desktop session |
 
 ## Reporting a compatibility problem
 

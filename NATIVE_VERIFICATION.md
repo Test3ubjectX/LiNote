@@ -1,6 +1,6 @@
 # Native Desktop Verification
 
-What was exercised on the real Tauri/WebKitGTK desktop build during Phase 6, what
+What was exercised on the real Tauri/WebKitGTK desktop build during verification, what
 could not be, and the exact manual steps that remain.
 
 **Environment:** Fedora 44, KDE Plasma 6 on Wayland, 2560×1440, release build at
@@ -27,7 +27,7 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 5 | Light and dark themes, accent | screenshot both | PASS — correct contrast and accent in each |
 | 6 | Status bar statistics | screenshot | PASS — “Ln/Col”, words, characters, mode, UTF-8, zoom, save state |
 | 7 | Per-tab failure isolation | seeded one invalid document | PASS — bad tab dropped with a visible per-tab warning; other tabs load |
-| 8 | Load-failure visibility | seeded a BLOB in a TEXT column | PASS — after the Phase 6 fix, an alert is shown instead of a silent empty state |
+| 8 | Load-failure visibility | seeded a BLOB in a TEXT column | PASS — after the fix, an alert is shown instead of a silent empty state |
 | 9 | Plain-mode rendering and spell checking | seeded plain note, screenshot crop | PASS — red wavy underlines on `wrld`, `helo`; flagged words identical to `hunspell -l en_US` for a 7-word sample |
 | 10 | Spell dictionary availability | installed `en_US` | PASS — loaded, checked, suggests |
 | 12 | Crash recovery | `kill -9` while running, then relaunch | PASS — `PRAGMA integrity_check` = ok, 3 tabs intact, relaunch serves workspace in ~360 ms |
@@ -63,7 +63,7 @@ check. Row 24 needs the development desktop entry described in the manual proced
 “naïve Unicode”, “Section 45” all present; the link is text, not a `/Annots`
 annotation.
 
-## Phase 7 — packages, installer and update check
+## Packages, installer and update check
 
 | Check | Result |
 |---|---|
@@ -84,7 +84,7 @@ These require clicking GTK menus or answering native file dialogs:
 
 | # | Check | Why not |
 |---|---|---|
-| A | File → Open / Import / Save / Save As with native dialogs (Phase 4) | Needs clicks in GTK file chooser |
+| A | File → Open / Import / Save / Save As with native dialogs | Needs clicks in GTK file chooser |
 | B | File → Print… and the native print dialog | Needs menu click + dialog |
 | C | File → Export to PDF… through the app command and `.pdf` save dialog | Needs menu click + dialog |
 | D | File → Backup… / Restore from backup… through the app | Needs menu click + dialogs + confirmation |

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PrototypePage } from './PrototypePage';
 import { createSampleDocument, projectDocument } from '../editor/model/document';
 
-describe('Phase 0 prototype route', () => {
+describe('technical prototype route', () => {
   it('keeps the validation harness available and separate', () => {
     render(<PrototypePage />);
 

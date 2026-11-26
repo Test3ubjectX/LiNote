@@ -10,7 +10,7 @@ export const APPEARANCE_SETTING_KEY = 'appearance';
 
 /**
  * Loads appearance preferences from SQLite. If the database has no setting yet,
- * the Phase 1 local-storage value is validated, written to the database, and
+ * the earlier local-storage value is validated, written to the database, and
  * returned. The local copy is only a fallback/mirror and is never allowed to
  * overwrite an existing database value.
  */

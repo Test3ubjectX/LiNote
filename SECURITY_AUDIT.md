@@ -1,10 +1,10 @@
-# Security Audit — Phase 6
+# Security Audit
 
-Scope: the whole application as it stands after Phase 5 — Tauri configuration and
+Scope: the whole application — Tauri configuration and
 capabilities, the IPC command surface, filesystem and backup handling, imported
 document content, SQLite, spell checking, printing/PDF, and the dependency graph.
 
-Status legend: **Fixed** — changed in Phase 6 with a regression test or a verified
+Status legend: **Fixed** — changed with a regression test or a verified
 configuration; **Accepted** — evaluated, not changed, with the reasoning recorded;
 **Verified** — reviewed and confirmed sound, no change needed.
 
@@ -98,7 +98,7 @@ configuration; **Accepted** — evaluated, not changed, with the reasoning recor
 2. Backups exclude external TXT/Markdown files (associations only).
 3. Restore replaces rather than merges.
 4. Parent-directory symlinks are not canonicalised.
-5. The Phase 0 prototype route ships in the release bundle and exposes its five
+5. The technical prototype route ships in the release bundle and exposes its five
    validation-record commands. They write only to an isolated table, touch no
    filesystem or network, and validate input; gating them would remove a documented
    developer surface and its tests. Accepted.

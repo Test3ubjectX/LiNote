@@ -1,6 +1,11 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: LiNote
-Comment: No public source URL is configured yet; the tagged repository the package was built from is the corresponding source.
+Upstream-Contact: Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>
+Source: https://github.com/Test3ubjectX/LiNote
+Comment: The tagged tree the package was built from is the corresponding source.
+ Third-party components and the licence texts they ship are listed in
+ /usr/share/doc/li-note/THIRD_PARTY_NOTICES.md, generated from Cargo.lock and
+ package-lock.json.
 Files: *
 Copyright: 2026 Test3ubjectX
 License: GPL-3+

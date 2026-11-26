@@ -1,12 +1,12 @@
 # Release engineering
 
 How LiNote is versioned, packaged, published and checked for updates. The product scope and
-constraints are in [README.md](README.md) and [AGENTS.md](AGENTS.md); decisions are recorded in
+constraints are recorded below; decisions are recorded in
 [DECISIONS.md](DECISIONS.md) (D-052 to D-057).
 
-**Status:** packages build and a notify-only update check exists, but no repository address is
-configured, nothing has been tagged and nothing has been published. The application is licensed
-under GPL-3.0-or-later and each package carries the full licence text.
+**Status:** packages build from the tagged, public repository and the update check is
+notify-only. The application is licensed under GPL-3.0-or-later; each package carries the full
+licence text and the third-party notices.
 
 ## Version policy
 
@@ -32,6 +32,8 @@ npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file
 - A prerelease version publishes a GitHub prerelease and is compared with semver ordering by the
   update check, so a user on `0.2.0-beta.1` is offered `0.2.0`, and a user on `0.2.0` is not
   offered `0.2.0-rc.2`.
+- The README install commands name the release version in their download URLs. Update them with
+  the version; `npm run test:release` fails while they disagree with `package.json`.
 
 ## Identity and metadata
 
@@ -46,6 +48,8 @@ npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file
 | Copyright | `Copyright (C) 2026 Test3ubjectX` | Derived from the repository identity; replace when a legal name or entity is adopted |
 | Licence | `GPL-3.0-or-later` (SPDX) | Chosen by the product owner on 2026-11-26 (D-057). The RPM `License` tag uses this identifier; the full text is bundled from [LICENSE](LICENSE) |
 | Architecture | `x86_64` only | ARM64 is not built, tested or advertised |
+| Source repository | `https://github.com/Test3ubjectX/LiNote` | Public; the tagged tree is the corresponding source |
+| Security contact | GitHub private vulnerability reporting | <https://github.com/Test3ubjectX/LiNote/security/advisories/new>; no separate email |
 | Category | Utility | Desktop `Categories=Utility;` |
 
 No file associations are registered. The application ignores command-line arguments, so claiming
@@ -60,7 +64,9 @@ RPM and DEB install the same application tree, plus the licence text:
 /usr/share/applications/LiNote.desktop      Exec=linote, Icon=linote, StartupWMClass=linote
 /usr/share/icons/hicolor/{32x32,128x128,256x256@2,512x512}/apps/linote.png
 /usr/share/doc/li-note/copyright            DEB (DEP-5) and AppImage: copyright + GPL text
+/usr/share/doc/li-note/THIRD_PARTY_NOTICES.md  DEB and AppImage: dependency attribution
 /usr/share/licenses/li-note/LICENSE         RPM and AppImage: verbatim GPL-3.0
+/usr/share/licenses/li-note/THIRD_PARTY_NOTICES.md  RPM: dependency attribution
 ```
 
 Package scripts are not used: nothing runs at install, upgrade or removal time, and no user data
@@ -81,9 +87,11 @@ corresponding source**, and GitHub attaches source archives to every release aut
 - A `SHA256SUMS` file accompanies the packages; it does not replace the source obligation.
 - Modified versions distributed by anyone else must also be GPL-3.0-or-later and carry their own
   corresponding source. Nothing in the packages restricts that.
-- Third-party notices: MIT and Apache-2.0 dependencies require their copyright notices to
-  accompany binaries. A generated third-party notice bundle is **not yet shipped**; do it before
-  the first public release (tracked in [README.md](README.md)).
+- Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every resolved Rust
+  crate and bundled npm package with its licence and embeds the licence texts those packages ship.
+  It is generated from the lockfiles by `npm run notices` and bundled in all three formats. The
+  release test fails when a locked dependency is absent, so a dependency change cannot silently
+  drop attribution. Regenerate it whenever `Cargo.lock` or `package-lock.json` changes.
 
 ## Dependencies
 
@@ -133,7 +141,8 @@ sha256sum --check SHA256SUMS
 - **Gates before packaging:** `npm run verify:web` (versions, release tooling, typecheck, lint,
   formatting, unit tests, production build) and `npm run verify:rust` (format, clippy with
   warnings denied, tests).
-- **Artifacts:** the three packages, `SHA256SUMS`, `update.json` and `RELEASE_NOTES.md`.
+- **Artifacts:** the three packages, `install.sh`, `SHA256SUMS`, `update.json` and
+  `RELEASE_NOTES.md`.
 
 The workflow derives the release address from the repository it runs in
 (`${{ github.server_url }}/${{ github.repository }}`). No owner or URL is hardcoded in the source.
@@ -182,7 +191,19 @@ once. `updates.enabled = false` disables automatic checks; a manual check still 
 
 ## Installer
 
-`scripts/release/install.sh` (tested by `scripts/release/tests/install.test.sh`):
+`scripts/release/install.sh` is published as a release asset and covered by `SHA256SUMS`, so a
+user needs no checkout. Download and verify it before running; it is ordinary text, never piped
+into a shell (tested by `scripts/release/tests/install.test.sh`):
+
+```bash
+BASE=https://github.com/Test3ubjectX/LiNote/releases/latest/download
+curl -fsSLO "$BASE/install.sh"
+curl -fsSLO "$BASE/SHA256SUMS"
+grep ' install\.sh$' SHA256SUMS | sha256sum --check
+bash install.sh --base-url "$BASE" --version 0.1.0 --install
+```
+
+The script:
 
 - Accepts `--base-url` (HTTPS only), `--version`, `--install`, `--dry-run`.
 - Detects `fedora` and `debian`/`ubuntu`; refuses other distributions and non-`x86_64`
@@ -227,7 +248,7 @@ the workflow fetches them at build time over HTTPS, and they are not committed.
 | AppImage launch | yes, from the build directory | — |
 
 Runtime compatibility is claimed only where a package was installed and launched. Everything else
-is marked unverified in the README table.
+is recorded as unverified here and in [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md).
 
 ## Known limitations
 
