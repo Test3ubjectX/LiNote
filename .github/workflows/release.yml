@@ -45,6 +45,10 @@ jobs:
       - name: Check out the tagged source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          # A tag push checks out the tag itself. A manual run instead names an
+          # existing tag, so check that tag out rather than the branch it ran from;
+          # otherwise the published binaries would not match the tag's source.
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -174,7 +178,11 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          args=(--title "LiNote $VERSION" --notes-file release/RELEASE_NOTES.md --verify-tag)
+          # This job deliberately has no checkout: it only needs the downloaded
+          # assets. `gh` otherwise resolves the repository from a local .git directory
+          # and fails with "not a git repository", so the repository is passed
+          # explicitly instead of adding a checkout just to satisfy gh.
+          args=(--repo "$GITHUB_REPOSITORY" --title "LiNote $VERSION" --notes-file release/RELEASE_NOTES.md --verify-tag)
           if printf '%s' "$VERSION" | grep -q '-'; then
             args+=(--prerelease)
           fi

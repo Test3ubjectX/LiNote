@@ -130,8 +130,12 @@ sha256sum --check SHA256SUMS
 
 - **Trigger:** a pushed `v*.*.*` tag, or a manual run that names an existing tag. A branch push
   never builds a release.
+- **Source:** a tag push checks out the tag. A manual run checks out the tag named in `tag`
+  (`ref: inputs.tag || github.ref`), so the published binaries always match the tagged source.
 - **Publish:** automatic for a tag; a manual run publishes only when its `publish` input is true.
-  `gh release create --verify-tag` refuses to invent a tag.
+  `gh release create --verify-tag` refuses to invent a tag. The publish job has no checkout, so it
+  passes `--repo "$GITHUB_REPOSITORY"`; without it `gh` looks for a local `.git` directory and
+  fails with `not a git repository`.
 - **Permissions:** workflow default `contents: read`; only the publish job elevates to
   `contents: write`.
 - **Actions:** `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` and
