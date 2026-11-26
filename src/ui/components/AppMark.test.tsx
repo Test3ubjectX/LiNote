@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import iconSource from '../../../src-tauri/icons/linote.svg?raw';
-import { APP_MARK_COLOUR, APP_MARK_GRADIENT, AppMark } from './AppMark';
+import { APP_MARK_COLOUR, APP_MARK_GRADIENT } from './appMarkArtwork';
+import { AppMark } from './AppMark';
 
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];

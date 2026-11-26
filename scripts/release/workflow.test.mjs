@@ -11,7 +11,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+const read = (path) => readFileSync(join(root, path), 'utf8');
+const workflow = read('.github/workflows/release.yml');
+const ciWorkflow = read('.github/workflows/ci.yml');
 
 const publishJob = workflow.slice(workflow.indexOf('\n  publish:'));
 const createStep = publishJob.slice(publishJob.indexOf('gh release create'));
@@ -22,6 +24,41 @@ test('a manual run builds the tag it names, not the branch', () => {
     /ref: \$\{\{ inputs\.tag \|\| github\.ref \}\}/,
     'actions/checkout must check out inputs.tag so manual runs build the tagged source',
   );
+});
+
+test('workflow actions are pinned to full commit SHAs', () => {
+  for (const [name, source] of [
+    ['ci.yml', ciWorkflow],
+    ['release.yml', workflow],
+  ]) {
+    for (const match of source.matchAll(/uses:\s*(\S+)\s*(?:#\s*(\S+))?/g)) {
+      const ref = match[1];
+      assert.match(
+        ref,
+        /^[a-z-]+\/[a-z-]+@[0-9a-f]{40}$/,
+        `${name}: ${ref} is not pinned to a full commit SHA`,
+      );
+      assert.ok(match[2], `${name}: ${ref} needs a version comment`);
+    }
+  }
+});
+
+test('no action runs on the deprecated Node.js 20 runtime', () => {
+  // checkout, setup-node, upload-artifact and download-artifact moved to the
+  // Node.js 24 runtime in major versions 5, 5, 6 and 7. The comment pins the
+  // intended major, so a downgrade that GitHub would silently force onto
+  // Node.js 24 is visible in review.
+  for (const [name, source] of [
+    ['ci.yml', ciWorkflow],
+    ['release.yml', workflow],
+  ]) {
+    for (const match of source.matchAll(/uses:\s*actions\/[a-z-]+@[0-9a-f]{40}\s*#\s*v(\d+)/g)) {
+      assert.ok(
+        Number(match[1]) >= 5,
+        `${name}: actions major v${match[1]} still targets Node.js 20`,
+      );
+    }
+  }
 });
 
 test('the publish job names the repository instead of relying on a checkout', () => {

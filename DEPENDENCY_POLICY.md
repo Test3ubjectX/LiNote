@@ -53,7 +53,7 @@ test fails when a locked dependency is missing from the file.
 ## Earlier audit results
 
 - `npm audit --audit-level=high`: 0 vulnerabilities.
-- `cargo audit` 0.23.0: 0 vulnerabilities after the `zip` 9 upgrade. Remaining entries are warnings only: `glib` 0.18.5 (unsound iterator impls, unused API; blocked by Tauri's gtk-rs generation), and unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive` (transitive through Tauri and its single-instance plugin). Dispositions are recorded in SECURITY_AUDIT.md.
+- `cargo audit` 0.23.0: 0 vulnerabilities after the `zip` 9 upgrade. Remaining entries are warnings only: `glib` 0.18.5 (RUSTSEC-2024-0429, unsound `VariantStrIter`, fixed upstream in 0.20; no patched 0.18 release exists and Tauri 2 still uses gtk 0.18, so it clears with Tauri 3 / gtk 0.19), and unmaintained `chrono`, `proc-macro-error`, `zbus_names`, `zvariant`, `zvariant_derive` (transitive through Tauri and its single-instance plugin). Dispositions are recorded in SECURITY_AUDIT.md.
 - Licences of direct dependencies: MIT/Apache-2.0 for the Rust and JavaScript stacks; `spellbook` is MPL-2.0 and used unmodified. All three are compatible with the project's GPL-3.0-or-later terms (D-057); MPL-2.0 files stay under MPL-2.0 and the rest of the combined work is GPL.
 - `cargo deny` is deliberately not adopted: it would add a policy file and update cadence to duplicate advisory and licence checks already covered by `cargo audit`, this policy, and SECURITY_AUDIT.md.
 
