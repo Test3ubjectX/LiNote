@@ -11,19 +11,19 @@ x86_64 packages for Fedora and Debian/Ubuntu, plus an AppImage. Copy one line in
 **Fedora**
 
 ```bash
-sudo dnf install https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.0/LiNote-0.1.0-1.x86_64.rpm
+sudo dnf install https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote-0.1.1-1.x86_64.rpm
 ```
 
 **Debian / Ubuntu**
 
 ```bash
-curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.0/LiNote_0.1.0_amd64.deb && sudo apt install ./LiNote_0.1.0_amd64.deb
+curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote_0.1.1_amd64.deb && sudo apt install ./LiNote_0.1.1_amd64.deb
 ```
 
 **AppImage**
 
 ```bash
-curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.0/LiNote_0.1.0_amd64.AppImage && chmod +x LiNote_0.1.0_amd64.AppImage && ./LiNote_0.1.0_amd64.AppImage
+curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote_0.1.1_amd64.AppImage && chmod +x LiNote_0.1.1_amd64.AppImage && ./LiNote_0.1.1_amd64.AppImage
 ```
 
 The AppImage uses your distribution's WebKitGTK 4.1 runtime (`webkit2gtk4.1` on Fedora,
@@ -33,10 +33,65 @@ The AppImage uses your distribution's WebKitGTK 4.1 runtime (`webkit2gtk4.1` on 
 `SHA256SUMS`, and asks before using `sudo`. [Read the script](scripts/release/install.sh) first.
 
 ```bash
-curl -fsSLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.0/install.sh && bash install.sh --base-url https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.0 --version 0.1.0 --install
+curl -fsSLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/install.sh && bash install.sh --base-url https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1 --version 0.1.1 --install
 ```
 
 Start LiNote from your application menu, or run `linote`.
+
+## Updating
+
+LiNote checks for a newer release at most once a day and only notifies you; it never downloads or
+installs anything. Check immediately with **Help → Check for updates…**. To upgrade, use the same
+method you installed with — your notes and settings are kept.
+
+**Fedora**
+
+```bash
+sudo dnf install https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote-0.1.1-1.x86_64.rpm
+```
+
+**Debian / Ubuntu**
+
+```bash
+curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote_0.1.1_amd64.deb && sudo apt install ./LiNote_0.1.1_amd64.deb
+```
+
+**AppImage** — download the new file and use it in place of the old one:
+
+```bash
+curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote_0.1.1_amd64.AppImage && chmod +x LiNote_0.1.1_amd64.AppImage
+```
+
+**Checksum-verified installer** — the same script upgrades an existing install:
+
+```bash
+curl -fsSLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/install.sh && bash install.sh --base-url https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1 --version 0.1.1 --install
+```
+
+## Uninstalling
+
+The package is named `li-note` (the application is LiNote and the command is `linote`).
+
+**Fedora**
+
+```bash
+sudo dnf remove li-note
+```
+
+**Debian / Ubuntu**
+
+```bash
+sudo apt remove li-note
+```
+
+**AppImage** — delete the file you downloaded; nothing was installed system-wide.
+
+Removing the package never deletes your notes. To remove the notes and settings as well, delete
+the data directory (this cannot be undone):
+
+```bash
+rm -rf ~/.local/share/dev.linote.app
+```
 
 ## Screenshots
 

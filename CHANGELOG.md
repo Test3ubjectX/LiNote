@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-11-26
+
+### A single themed frame at startup
+
+- **No startup flash:** the main window is now created hidden and revealed once the shell has been committed, instead of mapping a transparent window while the page was still unstyled. The persisted appearance is written to the document before React renders, so a dark desktop no longer shows the light page background, the transparent surface and the dark shell as separate frames. A three-second Rust watchdog reveals the window if the frontend fails, so the application cannot stay invisible.
+- **Update and uninstall instructions:** the README now shows working commands to upgrade and remove the Fedora, Debian/Ubuntu and AppImage installs, and notes that removing the package leaves the notes database untouched.
+
 ## 0.1.0 — 2026-11-26
 
 ### Quieter highlighting, switches and a new app icon

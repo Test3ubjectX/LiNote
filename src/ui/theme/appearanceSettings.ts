@@ -180,6 +180,22 @@ export function accentContrastColour(accent: string): string {
   return darkContrast >= whiteContrast ? '#101318' : '#ffffff';
 }
 
+/**
+ * Writes the resolved theme and accent tokens to the document root. Called once
+ * before the first render and again on every preference change, so the first
+ * painted frame already carries the user's theme.
+ */
+export function applyAppearanceToDocument(
+  preferences: AppearancePreferences,
+  theme: ResolvedTheme,
+): void {
+  const root = document.documentElement;
+  root.dataset['theme'] = theme;
+  const accent = resolveAccentColour(preferences, theme);
+  root.style.setProperty('--accent', accent);
+  root.style.setProperty('--accent-contrast', accentContrastColour(accent));
+}
+
 export function getSystemTheme(): ResolvedTheme {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

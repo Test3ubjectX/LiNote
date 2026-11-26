@@ -369,3 +369,17 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** Neutral search and link treatment keeps the writing legible while remaining discoverable, and switches make binary preferences read as such. The original mark removes the ISC attribution obligation from the shipped icon and gives the tab strip a silhouette that does not depend on a 24 px Lucide grid.
 
 **Consequences:** Settings gain two keys (`writing.cursorPosition`, `writing.wordCount`), defaulting on when absent. `notepad-text.svg` is deleted; the icon and its test now reference `linote.svg`, and the PNGs are regenerated from it. Clear formatting is a character-mark operation only. The tab-strip mark uses heavier outlines than the packaged vector so it survives 16 px; the drift test compares geometry, not stroke widths. The desktop-entry/taskbar mapping is unchanged, but the taskbar appearance needs a fresh native check with the new artwork.
+
+## D-060 — The window is hidden until the first themed frame
+
+**Status:** Accepted (bug fix requested by the product owner, 2026-11-26).
+
+**Context:** Since the window became transparent for rounded corners, startup on Wayland mapped it before the webview had painted the shell. The page's default light background, the switch to a transparent page, and the appearance loaded from SQLite each produced a whole-window frame, so launch flashed several times before the dark theme settled.
+
+**Decision:** Create the main window hidden (`visible: false`). Load the persisted appearance and write the resolved `data-theme` and accent tokens before the first React render, then reveal the window with `show()` and `setFocus()` from a React effect once the shell is committed. Rust reveals the window after three seconds even if that call never runs, so a frontend failure cannot leave the app invisible. The capability set gains only `core:window:allow-show` and `core:window:allow-set-focus`.
+
+**Alternatives:** Keep the window visible and apply the theme earlier only (rejected: the transparent surface and page background still flashed); make the page background opaque until ready (rejected: the transition itself is the flash, and the corners need transparency); drop transparency and rounded corners (rejected: undoes D-058); wait for `requestAnimationFrame` before showing (rejected: a hidden WebKit view may not tick frames, so the reveal could be delayed indefinitely); a splash screen (rejected: heavier than the problem for a sub-second startup).
+
+**Reason:** One painted, themed surface appears instead of several intermediate frames, and the watchdog keeps the launch failure-safe.
+
+**Consequences:** The window appears after the first commit (typically well under a second) instead of at process start. The frontend needs the two window permissions. The reveal is guarded so it runs once; the Rust timeout is the fallback rather than the normal path.

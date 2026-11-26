@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { App } from './app/App';
+import { revealWindow } from './lib/revealWindow';
 import type { AppearancePreferences } from './ui/theme/appearanceSettings';
 
 // The technical prototype and its CSS are split out so they never load in the
@@ -24,6 +25,12 @@ export function Root({ initialAppearance }: { initialAppearance?: AppearancePref
     const update = () => setRoute(readRoute());
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
+  }, []);
+
+  // The native window starts hidden so startup never paints an unthemed or
+  // transparent frame; this effect runs after the shell has been committed.
+  useEffect(() => {
+    void revealWindow();
   }, []);
 
   return route === 'prototype' ? (

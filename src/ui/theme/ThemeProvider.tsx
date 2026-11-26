@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  accentContrastColour,
+  applyAppearanceToDocument,
   getSystemTheme,
   loadAppearancePreferences,
   normalizeHexColour,
-  resolveAccentColour,
 } from './appearanceSettings';
 import { persistAppearance } from './appearanceService';
 import type {
@@ -53,11 +52,7 @@ export function ThemeProvider({
     preferences.mode === 'system' ? systemTheme : preferences.mode;
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset['theme'] = resolvedTheme;
-    const accent = resolveAccentColour(preferences, resolvedTheme);
-    root.style.setProperty('--accent', accent);
-    root.style.setProperty('--accent-contrast', accentContrastColour(accent));
+    applyAppearanceToDocument(preferences, resolvedTheme);
   }, [preferences, resolvedTheme]);
 
   useEffect(() => {

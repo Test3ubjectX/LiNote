@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::OnceLock;
 use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use file_io::{FileError, FileFormat, ReadFileResult, WriteExpectation};
 use linote_store::{
@@ -21,6 +21,11 @@ use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 const DATABASE_FILE: &str = "linote.db";
+
+/// How long the frontend has to reveal the hidden main window before Rust does
+/// it anyway. Long enough for a cold start, short enough that a broken frontend
+/// does not look like a failed launch.
+const WINDOW_REVEAL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Shared, write-serialising handle to the local database. `allowed_files` holds
 /// paths explicitly chosen in a native dialog (plus paths associated in SQLite at
@@ -67,6 +72,24 @@ fn trace_startup(label: &str) {
     if let Some(start) = STARTUP_CLOCK.get() {
         eprintln!("linote-startup {label}_ms={}", start.elapsed().as_millis());
     }
+}
+
+/// The main window is created hidden so startup never shows the transparent
+/// surface before the shell is painted; the frontend reveals it after its first
+/// commit. This watchdog reveals it anyway if the frontend fails to load, so a
+/// scripting error cannot leave the application permanently invisible.
+fn schedule_window_reveal(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(WINDOW_REVEAL_TIMEOUT);
+        if let Some(window) = app.get_webview_window("main") {
+            // Treat an unreadable visibility state as hidden: the window must
+            // never stay invisible because of an error.
+            if !window.is_visible().unwrap_or(false) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    });
 }
 
 fn store_error(error: StoreError) -> String {
@@ -920,6 +943,7 @@ pub fn run() {
                 allowed_files: Mutex::new(allowed_files),
                 spell: spell::SpellService::new(),
             });
+            schedule_window_reveal(app.handle().clone());
             trace_startup("backend_ready");
             Ok(())
         })
