@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Repository tidy-up
+
+- **Documentation layout:** the reference documents (architecture, decisions, design guidelines, dependency policy, Linux compatibility, logging, performance, release, security audit and native verification) now live in `docs/`, leaving the root for the README, changelog, licence, security policy and third-party notices. Relative links were updated.
+- **Dead code removed:** the unused Phase 1 `usePlaceholderTabs` hook is gone, along with an unreferenced native screenshot. The unused direct `prosemirror-transform` dependency was dropped; it remains an indirect dependency of ProseMirror.
+
 ## 0.1.1 — 2026-11-26
 
 ### A single themed frame at startup

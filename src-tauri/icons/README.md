@@ -40,4 +40,4 @@ separate edge rather than a dark border.
 
 On Wayland the compositor picks the taskbar icon from the desktop entry that matches
 the app id, not from the binary: see the `dev.linote.app.desktop` step in
-[NATIVE_VERIFICATION.md](../../NATIVE_VERIFICATION.md).
+[NATIVE_VERIFICATION.md](../../docs/NATIVE_VERIFICATION.md).

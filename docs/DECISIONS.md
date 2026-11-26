@@ -1,6 +1,6 @@
 # Decisions and ADRs
 
-This file records agreed product decisions and implementation choices. Update it when evidence changes a decision. Related requirements are in [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+This file records agreed product decisions and implementation choices. Update it when evidence changes a decision. Related requirements are in [README.md](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## D-001 — Local-first Linux notepad
 
@@ -44,7 +44,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 ## D-011 — Quality and security
 
-**Status:** Accepted. Code should be modular where it improves clarity, readable, and commented for non-obvious logic. Require strict quality gates, security testing, and documented release checks. See [SECURITY.md](SECURITY.md).
+**Status:** Accepted. Code should be modular where it improves clarity, readable, and commented for non-obvious logic. Require strict quality gates, security testing, and documented release checks. See [SECURITY.md](../SECURITY.md).
 
 ## D-012 — Tauri 2 desktop framework
 
@@ -334,7 +334,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 **Context:** D-052 declared `License: Proprietary` only because no licence had been chosen and RPM requires the field. The product owner has now selected the GNU General Public License, version 3 or later. A GPL application imposes obligations that the packaging and release documentation did not cover: every distributed binary needs the licence text and an offer of corresponding source.
 
-**Decision:** License LiNote under `GPL-3.0-or-later`. Put the verbatim GPL v3 text in [LICENSE](LICENSE) and assert its SHA-256 in the release tests so it cannot drift. Declare the SPDX identifier in `package.json`, `[workspace.package]` in `Cargo.toml` (inherited by both crates) and `bundle.license` in `src-tauri/tauri.conf.json`, with `bundle.licenseFile` pointing at `LICENSE` so the bundler ships the text. Keep the existing repository Git identity as publisher and derive the copyright line from it. State in the About dialog and the README that the application is GPL-3.0-or-later. Document that the tagged tree is the corresponding source, that GitHub's source archives for the tag satisfy the offer when the repository is public, and that a release must never be published from a private tree.
+**Decision:** License LiNote under `GPL-3.0-or-later`. Put the verbatim GPL v3 text in [LICENSE](../LICENSE) and assert its SHA-256 in the release tests so it cannot drift. Declare the SPDX identifier in `package.json`, `[workspace.package]` in `Cargo.toml` (inherited by both crates) and `bundle.license` in `src-tauri/tauri.conf.json`, with `bundle.licenseFile` pointing at `LICENSE` so the bundler ships the text. Keep the existing repository Git identity as publisher and derive the copyright line from it. State in the About dialog and the README that the application is GPL-3.0-or-later. Document that the tagged tree is the corresponding source, that GitHub's source archives for the tag satisfy the offer when the repository is public, and that a release must never be published from a private tree.
 
 **Alternatives:** MIT or Apache-2.0 (offered, not chosen); `GPL-3.0-only` (rejected: needlessly blocks future licence upgrades and is not what the owner asked for); leaving `Proprietary` (rejected by the owner); a per-file copyright header sweep (rejected: a repository-level LICENSE plus SPDX fields states the same terms without a thousand-line diff); inventing a legal name for the copyright line (forbidden: the existing Git identity is used, and a real name or entity can replace it later).
 

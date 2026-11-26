@@ -46,7 +46,7 @@ npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file
 | Release file names | `LiNote-<version>-1.x86_64.rpm`, `LiNote_<version>_amd64.deb`, `LiNote_<version>_amd64.AppImage` | Product-cased |
 | Publisher / maintainer | `Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>` | The repository's own Git identity; replace when a project identity is chosen |
 | Copyright | `Copyright (C) 2026 Test3ubjectX` | Derived from the repository identity; replace when a legal name or entity is adopted |
-| Licence | `GPL-3.0-or-later` (SPDX) | Chosen by the product owner on 2026-11-26 (D-057). The RPM `License` tag uses this identifier; the full text is bundled from [LICENSE](LICENSE) |
+| Licence | `GPL-3.0-or-later` (SPDX) | Chosen by the product owner on 2026-11-26 (D-057). The RPM `License` tag uses this identifier; the full text is bundled from [LICENSE](../LICENSE) |
 | Architecture | `x86_64` only | ARM64 is not built, tested or advertised |
 | Source repository | `https://github.com/Test3ubjectX/LiNote` | Public; the tagged tree is the corresponding source |
 | Security contact | GitHub private vulnerability reporting | <https://github.com/Test3ubjectX/LiNote/security/advisories/new>; no separate email |
@@ -74,7 +74,7 @@ is touched by the package manager.
 
 ## Licence and corresponding source
 
-LiNote is `GPL-3.0-or-later` (D-057). The full text lives in [LICENSE](LICENSE); the tests pin its
+LiNote is `GPL-3.0-or-later` (D-057). The full text lives in [LICENSE](../LICENSE); the tests pin its
 SHA-256, so an edited or truncated copy fails the build. The RPM `License` tag carries the SPDX
 identifier, the DEB ships a DEP-5 `copyright` file, and the AppImage carries both files.
 
@@ -87,7 +87,7 @@ corresponding source**, and GitHub attaches source archives to every release aut
 - A `SHA256SUMS` file accompanies the packages; it does not replace the source obligation.
 - Modified versions distributed by anyone else must also be GPL-3.0-or-later and carry their own
   corresponding source. Nothing in the packages restricts that.
-- Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every resolved Rust
+- Third-party notices: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) lists every resolved Rust
   crate and bundled npm package with its licence and embeds the licence texts those packages ship.
   It is generated from the lockfiles by `npm run notices` and bundled in all three formats. The
   release test fails when a locked dependency is absent, so a dependency change cannot silently

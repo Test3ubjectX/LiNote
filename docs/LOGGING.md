@@ -30,4 +30,4 @@ LiNote processes private note content locally. Logs must never become a second, 
 - Code review checks for accidental logging of note/document data.
 - Frontend linting forbids arbitrary `console` calls (`console.warn`/`console.error` remain allowed).
 - Tests must not print note content; use assertions instead.
-- A future logging implementation needs a redaction test and an explicit review in [SECURITY.md](SECURITY.md) before release.
+- A future logging implementation needs a redaction test and an explicit review in [SECURITY.md](../SECURITY.md) before release.

@@ -508,7 +508,7 @@ function reconcileRegion(
 /**
  * Applies an edited plain-text projection back to the canonical document.
  *
- * Deterministic policy (see ARCHITECTURE.md and DECISIONS.md D-013):
+ * Deterministic policy (see docs/ARCHITECTURE.md and docs/DECISIONS.md D-013):
  * - unchanged lines are copied exactly, including marks and block style;
  * - inside a changed region, unchanged characters keep their original marks and
  *   block; inserted characters inherit the nearest preceding marks in the line,

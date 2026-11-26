@@ -1,6 +1,6 @@
 # Security Requirements
 
-Security is part of the release gate. The proposed threat model is a desktop app that edits untrusted local files and stores notes locally. LiNote does not provide encryption by default; local protection relies on operating-system user account and filesystem controls (decision D-008 in [DECISIONS.md](DECISIONS.md)).
+Security is part of the release gate. The proposed threat model is a desktop app that edits untrusted local files and stores notes locally. LiNote does not provide encryption by default; local protection relies on operating-system user account and filesystem controls (decision D-008 in [DECISIONS.md](docs/DECISIONS.md)).
 
 ## Assets and trust boundaries
 
@@ -42,7 +42,7 @@ The project implements a narrow subset of these controls and must not be treated
 - Icon-only controls require an accessible label and tooltip; the shared control components enforce this. Menus and tabs use explicit ARIA state and keyboard handling.
 - `lucide-react` was reviewed under the dependency policy: one tree-shaken icon library, no runtime network behaviour, no telemetry, ISC licence.
 - CI uses read-only repository permissions and no secrets; the release workflow defaults to `contents: read` and elevates only its short-lived publish job. The workflows run on every push and tag in the public repository.
-- `npm audit --audit-level=high` reported 0 vulnerabilities on 2026-11-25. Rust dependency auditing (`cargo audit`/`cargo deny`), fuzzing, and native-window authorization tests are not yet run; they remain future work. Direct-dependency licences were reviewed for compatibility with the project's GPL-3.0-or-later terms (MIT, Apache-2.0, ISC, MPL-2.0; see [DEPENDENCY_POLICY.md](DEPENDENCY_POLICY.md)).
+- `npm audit --audit-level=high` reported 0 vulnerabilities on 2026-11-25. Rust dependency auditing (`cargo audit`/`cargo deny`), fuzzing, and native-window authorization tests are not yet run; they remain future work. Direct-dependency licences were reviewed for compatibility with the project's GPL-3.0-or-later terms (MIT, Apache-2.0, ISC, MPL-2.0; see [DEPENDENCY_POLICY.md](docs/DEPENDENCY_POLICY.md)).
 
 ## Release engineering controls
 
@@ -56,7 +56,7 @@ Release engineering adds distribution and network surfaces. Each is deliberately
 - **Packages** ship no install/remove scripts, so the package manager runs nothing of ours with elevated privileges. They install only `/usr/bin/linote`, a desktop entry and icons; user data in `~/.local/share/dev.linote.app` is untouched by install, upgrade or removal. No `.txt`/`.md` association is declared, because arguments are not handled.
 - **Release workflow** builds only from a `v*.*.*` tag or an explicit manual run, verifies that the tag matches the application version, runs the full web and Rust gates before packaging, generates `SHA256SUMS` and `update.json`, and publishes with `gh release create --verify-tag`. Workflow permissions are read-only by default; actions are pinned by commit SHA. No signing key, credential or secret is present in the repository.
 - **Integrity:** releases publish SHA-256 checksums. Signing and provenance attestations are not configured; checksums detect corruption but do not prove publisher authenticity, and the documentation says so.
-- **Not verified:** package installation on a desktop session of either distribution, launch from an installed package, and update checks against a real published manifest. These are listed as unverified in [RELEASE.md](RELEASE.md) and [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md) rather than assumed.
+- **Not verified:** package installation on a desktop session of either distribution, launch from an installed package, and update checks against a real published manifest. These are listed as unverified in [RELEASE.md](docs/RELEASE.md) and [NATIVE_VERIFICATION.md](docs/NATIVE_VERIFICATION.md) rather than assumed.
 
 ## Required controls
 
@@ -76,7 +76,7 @@ Notes are local and unencrypted by product decision. Store them in the platform-
 
 ## Security audit
 
-The full audit — configuration, IPC validation, filesystem, imported content, database, privacy, dependency advisories and accepted residual risks — is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). `cargo audit` and `npm audit` are clean of known vulnerabilities; the remaining Rust entries are unmaintained/unsound advisories in Tauri's GTK/D-Bus stack with no reachable path in LiNote's usage.
+The full audit — configuration, IPC validation, filesystem, imported content, database, privacy, dependency advisories and accepted residual risks — is in [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). `cargo audit` and `npm audit` are clean of known vulnerabilities; the remaining Rust entries are unmaintained/unsound advisories in Tauri's GTK/D-Bus stack with no reachable path in LiNote's usage.
 
 ## Verification plan
 
