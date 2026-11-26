@@ -43,9 +43,9 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 21 | New tab opens in plain-text mode | Playwright `opens new tabs in plain-text mode by default` | PASS — plain editor and `Plain text` status; Verified in the real UI, not by a native click |
 | 22 | New tab opens in plain-text mode (native window) | AT-SPI: activate `New tab`, read the `Plain` toggle and the editor role | PASS — a second tab appears with `Plain` pressed and the `Plain-text editor` entry exposed |
 | 23 | OS title bar removed; controls work | screenshots + AT-SPI on the real window | PASS — no compositor title bar; `Maximise window` becomes `Restore window` and back; `Close window` flushed and exited (`pgrep` = 0) |
-| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-3d` | PASS with the previous artwork (bevelled Lucide `notepad-text`). The icon was replaced by original stacked-sheet artwork in D-059; re-check the taskbar with the new PNGs |
+| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-stack` | PENDING visual confirmation with the D-059 artwork: the entry and the `linote-stack` PNGs are installed and `kiconfinder6` resolves the 256 px file; relaunch and confirm the taskbar shows the stacked sheets, not the old bevel icon |
 | 25 | Drag the window; resize from every edge | needs pointer drag | NOT RUN — `start_dragging`/`start_resize_dragging` paths are wired but cannot be injected here |
-| 26 | App mark before the first tab; muted orange accent | active-window screenshot | PASS — the bevelled notepad mark sits left of the first tab, and the tab line / mode switch / status dot use `#efa97e` in dark mode |
+| 26 | App mark before the first tab; muted orange accent | active-window screenshot | PASS for placement and accent — the mark sits left of the first tab, and the tab line / mode switch / status dot use `#efa97e` in dark mode. The screenshot predates D-059; the mark now draws the stacked sheets, guarded by `AppMark.test.tsx` |
 | 27 | Menu bar holds File, Edit, View, Help only; spell checking under Edit | active-window screenshot + AT-SPI on the real window | PASS — no Tools or Format triggers; opening Edit shows `Disable spell checking` and `Spell check settings…` |
 | 28 | Rounder chrome: pill tabs, circular toolbar targets, capsule mode switch, save pill | light/dark screenshots of the real bundle in Chromium + native dark window screenshot | PASS — active tab is an accent-tinted chip, groups are separated by space, the status line ends in a save pill |
 | 29 | Each menu opens under its trigger and stays inside the window | Playwright `opens the Help menu under its trigger, inside the window` + native Help screenshot | PASS — Help panel x equals the trigger's left edge, its right edge stays inside the viewport, and the panel draws no focus ring of its own |
@@ -134,22 +134,30 @@ development entry once (paths must match this checkout):
 
 ```bash
 for size in 32x32 128x128 256x256 512x512; do install -d ~/.local/share/icons/hicolor/$size/apps; done
-install -m644 src-tauri/icons/32x32.png ~/.local/share/icons/hicolor/32x32/apps/linote-3d.png
-install -m644 src-tauri/icons/128x128.png ~/.local/share/icons/hicolor/128x128/apps/linote-3d.png
-install -m644 src-tauri/icons/128x128@2x.png ~/.local/share/icons/hicolor/256x256/apps/linote-3d.png
-install -m644 src-tauri/icons/icon.png ~/.local/share/icons/hicolor/512x512/apps/linote-3d.png
+install -m644 src-tauri/icons/32x32.png ~/.local/share/icons/hicolor/32x32/apps/linote-stack.png
+install -m644 src-tauri/icons/128x128.png ~/.local/share/icons/hicolor/128x128/apps/linote-stack.png
+install -m644 src-tauri/icons/128x128@2x.png ~/.local/share/icons/hicolor/256x256/apps/linote-stack.png
+install -m644 src-tauri/icons/icon.png ~/.local/share/icons/hicolor/512x512/apps/linote-stack.png
 printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=LiNote' \
   'Exec=/home/test3ubjectx/Documents/LiNote/target/release/linote' \
-  'Icon=linote-3d' 'Terminal=false' 'Categories=Utility;TextEditor;' \
+  'Icon=linote-stack' 'Terminal=false' 'Categories=Utility;TextEditor;' \
   > ~/.local/share/applications/dev.linote.app.desktop
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
 kbuildsycoca6 --noincremental
 ```
 
+The entry points at `target/release/linote`, so it only works after a release build. A fresh
+checkout or `git clean -fdX` removes `target/` and `node_modules/`; rebuild before launching:
+
+```bash
+npm ci
+npm run tauri:build -- --no-bundle
+```
+
 The desktop file name must stay `dev.linote.app.desktop` to match the GTK app id, but
 `Icon=` can name any installed icon. KDE caches icon pixmaps in memory: replacing the
 PNG behind an existing icon name can keep showing the old artwork until the panel
-restarts, so name a new icon (`linote-3d` here) instead of overwriting an existing name. Every
+restarts, so name a new icon (`linote-stack` here) instead of overwriting an existing name. Every
 artwork change therefore installs under a fresh icon name.
 
 Record the result of each step; do not mark a step passed without performing it.

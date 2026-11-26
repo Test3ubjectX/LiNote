@@ -3,6 +3,7 @@
 ## Unreleased — quieter highlighting, switches and a new app icon
 
 - **New app icon:** the packaged icon and the tab-strip mark are now original artwork — two stacked sheets with a ribbon marker — instead of the Lucide `notepad-text` glyph. The PNG set was regenerated from `src-tauri/icons/linote.svg`, the ISC attribution no longer applies to the shipped icon, and the drift test compares the new shapes and paper gradient.
+- **Wayland taskbar:** the development desktop entry now names a fresh `linote-stack` icon set, because KDE caches icon pixmaps by name; a checkout shows the stacked-sheet artwork instead of the old bevel icon.
 - **Neutral search:** find and replace matches are a grey text wash; the active match is stronger and carries a hairline underline. The field's focus border and the selection it makes when the bar opens are neutral, so opening Find no longer flashes the accent colour.
 - **Neutral links:** the link dialog's focus and auto-selected URL are neutral, and inserted links use the normal text colour with an underline instead of accent-coloured text.
 - **Real setting switches:** Row numbers, spelling and automatic update checks are monochrome on/off switches with native `role="switch"` behaviour. The automatic-check switch moved from the Update dialog into Settings, which now keeps only the update result and a manual check.

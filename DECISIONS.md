@@ -214,7 +214,7 @@ This file records agreed product decisions and implementation choices. Update it
 
 **Reason:** The note gets the window's full height, the controls match the app's own tokens, and window management stays available.
 
-**Consequences:** Window chrome is now app-drawn; compositor-specific title-bar menus (for example KDE's Alt+Space window menu) still work, but users of other desktop environments see the same controls. Because Wayland assigns the taskbar icon from the app id, the icon still needs a `dev.linote.app.desktop` entry with `Icon=dev.linote.app` (installed for the development checkout) — the PNGs in `src-tauri/icons` are used by the window itself and by packages.
+**Consequences:** Window chrome is now app-drawn; compositor-specific title-bar menus (for example KDE's Alt+Space window menu) still work, but users of other desktop environments see the same controls. Because Wayland assigns the taskbar icon from the app id, the icon still needs a `dev.linote.app.desktop` entry (installed for the development checkout; it currently names `Icon=linote-stack`, and the name changes with each artwork pass per D-059) — the PNGs in `src-tauri/icons` are used by the window itself and by packages.
 
 ## D-049 — Muted orange is the default accent; the app mark returns before the first tab
 
