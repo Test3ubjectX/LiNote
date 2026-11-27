@@ -49,6 +49,8 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 27 | Menu bar holds File, Edit, View, Help only; spell checking under Edit | active-window screenshot + AT-SPI on the real window | PASS — no Tools or Format triggers; opening Edit shows `Disable spell checking` and `Spell check settings…` |
 | 28 | Rounder chrome: pill tabs, circular toolbar targets, capsule mode switch, save pill | light/dark screenshots of the real bundle in Chromium + native dark window screenshot | PASS — active tab is an accent-tinted chip, groups are separated by space, the status line ends in a save pill |
 | 29 | Each menu opens under its trigger and stays inside the window | Playwright `opens the Help menu under its trigger, inside the window` + native Help screenshot | PASS — Help panel x equals the trigger's left edge, its right edge stays inside the viewport, and the panel draws no focus ring of its own |
+| 30 | A note opens from the launcher and from a second launch | headless `fedora:44` container, real release binary: `linote /notes/one.txt`, then `linote /notes/two.md`, then `linote /notes/ignore.html` | PASS — the first launch opens one.txt and keeps running, the second exits 0 and the running window opens two.md, and the unsupported `.html` argument is ignored. The database records exactly the two notes and two tabs |
+| 31 | The packages hand the chosen file to the binary | extracted `LiNote.desktop` from the built DEB and RPM | PASS — `Exec=linote %f`, `MimeType=text/plain;text/markdown`, `StartupWMClass=linote`; the association is `Editor` with no default handler claimed |
 
 The PDF probe used the same `PrintOperation` settings as `printing.rs`
 (`output-uri`, `output-file-format=pdf`, A4, 18/16 mm margins) and the real
@@ -91,6 +93,11 @@ The round-trip used `fedora:44` with both packages mounted read-only: `dnf insta
 `rpm -e li-note`, with `sha256sum` over a pre-seeded data directory after every step.
 Installing into a container proves the package and its dependency metadata; it cannot
 prove a desktop launch or the tray and taskbar appearance.
+
+Row 30 used the release binary mounted into the container; the package entry was checked
+by extracting it from the built bundles. The desktop entry is generated from
+`packaging/li-note.desktop`, so a missing `%f` would fail the release test rather than a
+manual check.
 
 The Debian round-trip used `debian:trixie` with the same sequence
 (`apt install` 0.1.0, `apt install` 0.1.1, `apt remove`, reinstall, `dpkg -r`) and added a

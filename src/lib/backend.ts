@@ -217,6 +217,11 @@ export const backend = {
     return invoke<void>('open_release_url', { url });
   },
 
+  /** Files named on the command line, drained once per launch and once per event. */
+  takePendingOpens(): Promise<string[]> {
+    return invoke<string[]>('take_pending_opens');
+  },
+
   exitApp(): Promise<void> {
     return invoke<void>('exit_app');
   },

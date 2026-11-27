@@ -39,6 +39,22 @@
     "licenseFile": "../LICENSE",
     "shortDescription": "Lightweight local-first notepad",
     "longDescription": "LiNote is a lightweight, local-first Linux desktop notepad with rich and plain editing modes.",
+    "fileAssociations": [
+      {
+        "ext": ["txt"],
+        "name": "Text document",
+        "description": "Plain text document",
+        "mimeType": "text/plain",
+        "role": "Editor"
+      },
+      {
+        "ext": ["md"],
+        "name": "Markdown document",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor"
+      }
+    ],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
     "linux": {
       "deb": {
@@ -46,13 +62,15 @@
         "files": {
           "/usr/share/doc/li-note/copyright": "../packaging/debian/copyright",
           "/usr/share/doc/li-note/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
-        }
+        },
+        "desktopTemplate": "../packaging/li-note.desktop"
       },
       "rpm": {
         "files": {
           "/usr/share/licenses/li-note/LICENSE": "../LICENSE",
           "/usr/share/licenses/li-note/THIRD_PARTY_NOTICES.md": "../THIRD_PARTY_NOTICES.md"
-        }
+        },
+        "desktopTemplate": "../packaging/li-note.desktop"
       },
       "appimage": {
         "bundleMediaFramework": false,

@@ -20,7 +20,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "test:release": "node --test scripts/release/versions.test.mjs scripts/release/manifest.test.mjs scripts/release/license.test.mjs scripts/release/notices.test.mjs scripts/release/readme.test.mjs scripts/release/workflow.test.mjs",
+    "test:release": "node --test scripts/release/versions.test.mjs scripts/release/manifest.test.mjs scripts/release/license.test.mjs scripts/release/notices.test.mjs scripts/release/readme.test.mjs scripts/release/workflow.test.mjs scripts/release/file-associations.test.mjs",
     "notices": "node scripts/release/notices.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "notices:check": "node scripts/release/notices.mjs --check",

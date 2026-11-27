@@ -25,6 +25,7 @@ export interface WorkspaceState {
   readonly notice: string | null;
   readonly addTab: () => Promise<boolean>;
   readonly openFile: () => Promise<boolean>;
+  readonly openPaths: (paths: readonly string[]) => Promise<boolean>;
   readonly importFile: () => Promise<boolean>;
   readonly saveActiveTab: (saveAs?: boolean) => Promise<boolean>;
   readonly closeTab: (id: string) => Promise<void>;
@@ -82,6 +83,7 @@ export function useWorkspace(
     ...snapshot,
     addTab: () => controller.createTab(),
     openFile: () => controller.openFile(),
+    openPaths: (paths) => controller.openPaths(paths),
     importFile: () => controller.importFile(),
     saveActiveTab: (saveAs = false) => controller.saveActiveTab(saveAs),
     closeTab: (id) => controller.closeTab(id),

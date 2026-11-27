@@ -1,5 +1,6 @@
 mod backup;
 mod file_io;
+mod open_paths;
 mod printing;
 mod spell;
 mod update;
@@ -17,7 +18,7 @@ use linote_store::{
     StoreError, ValidationRecord, ViewState, WorkspaceMeta, WorkspaceSnapshot, CLOSE_RETENTION_MS,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 const DATABASE_FILE: &str = "linote.db";
@@ -34,6 +35,10 @@ struct AppState {
     store: Mutex<Store>,
     allowed_files: Mutex<HashSet<PathBuf>>,
     spell: spell::SpellService,
+    /// Files named on the command line that the frontend has not opened yet.
+    /// They stay here until `take_pending_opens` drains them, so a second launch
+    /// that arrives before the webview is listening is not lost.
+    pending_open: Mutex<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,6 +106,33 @@ fn lock_store(state: &AppState) -> Result<MutexGuard<'_, Store>, String> {
         .store
         .lock()
         .map_err(|_| "The database lock was poisoned by an earlier failure".to_string())
+}
+
+/// Adds files named on the command line to the session allowlist and the queue the
+/// frontend drains. Returns how many were newly queued.
+fn queue_open_paths(state: &AppState, paths: &[PathBuf]) -> Result<usize, String> {
+    if paths.is_empty() {
+        return Ok(0);
+    }
+    let mut allowed = state
+        .allowed_files
+        .lock()
+        .map_err(|_| "The session file list could not be updated.".to_string())?;
+    let mut pending = state
+        .pending_open
+        .lock()
+        .map_err(|_| "The pending file list could not be updated.".to_string())?;
+    let mut queued = 0;
+    for path in paths {
+        let text = path.to_string_lossy().into_owned();
+        allowed.insert(path.clone());
+        if pending.iter().any(|existing| existing == &text) {
+            continue;
+        }
+        pending.push(text);
+        queued += 1;
+    }
+    Ok(queued)
 }
 
 fn remember_file(state: &AppState, path: &str) -> Result<(), FileError> {
@@ -509,6 +541,17 @@ fn dialog_failure() -> FileError {
     FileError::new("dialog-failed", "The file dialog could not be opened.")
 }
 
+/// Drains the files named on the command line, for the frontend to open once it has
+/// a workspace and once per `open-paths` event from a second launch.
+#[tauri::command]
+fn take_pending_opens(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let mut pending = state
+        .pending_open
+        .lock()
+        .map_err(|_| "The pending file list was poisoned by an earlier failure".to_string())?;
+    Ok(std::mem::take(&mut *pending))
+}
+
 #[tauri::command]
 async fn file_pick_open(
     app: tauri::AppHandle,
@@ -907,13 +950,21 @@ pub fn run() {
     mark_process_start();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // A second launch must focus the existing workspace, never open a second
-            // independent database/session.
+            // independent database/session. Files it names are queued for the
+            // running window instead.
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
+            }
+            let paths = open_paths::collect(args.iter().skip(1), Path::new(&cwd));
+            let Some(state) = app.try_state::<AppState>() else {
+                return;
+            };
+            if queue_open_paths(&state, &paths).unwrap_or(0) > 0 {
+                let _ = app.emit("open-paths", ());
             }
         }))
         .setup(|app| {
@@ -942,7 +993,16 @@ pub fn run() {
                 store: Mutex::new(store),
                 allowed_files: Mutex::new(allowed_files),
                 spell: spell::SpellService::new(),
+                pending_open: Mutex::new(Vec::new()),
             });
+
+            // `linote note.txt` from a terminal or a file manager; a second launch
+            // with a path is queued by the single-instance callback above.
+            let startup_files = open_paths::collect(
+                std::env::args_os().skip(1),
+                &std::env::current_dir().unwrap_or_default(),
+            );
+            let _ = queue_open_paths(&app.state::<AppState>(), &startup_files);
             schedule_window_reveal(app.handle().clone());
             trace_startup("backend_ready");
             Ok(())
@@ -971,6 +1031,7 @@ pub fn run() {
             spell_set_language,
             spell_check,
             spell_suggest,
+            take_pending_opens,
             file_pick_open,
             file_pick_save,
             file_read,

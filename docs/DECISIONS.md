@@ -383,3 +383,17 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** One painted, themed surface appears instead of several intermediate frames, and the watchdog keeps the launch failure-safe.
 
 **Consequences:** The window appears after the first commit (typically well under a second) instead of at process start. The frontend needs the two window permissions. The reveal is guarded so it runs once; the Rust timeout is the fallback rather than the normal path.
+
+## D-061 — Notes open from the file manager and the command line
+
+**Status:** Accepted (product owner asked for the remaining notepad gap, 2026-11-27).
+
+**Context:** LiNote could open files only through its own Open dialog, and the binary ignored its arguments. D-052 therefore declared no file association: a desktop entry pointing at LiNote would have launched an empty window. A notepad that cannot be handed a note by a file manager or `linote note.txt` is incomplete.
+
+**Decision:** Accept existing `.txt` and `.md` paths named on the command line. A first launch resolves them against the working directory, canonicalises them (so symlinks and `..` never reach the file commands) and keeps only regular files with a supported extension. They join the session file allowlist and a Rust queue. The frontend drains the queue with `take_pending_opens` once the workspace is ready and again on each `open-paths` event, so a path that arrives while the webview is still loading is not lost. A second launch forwards its arguments through the single-instance plugin, which enqueues them, emits the event and focuses the existing window; it never starts a second window or database. Each path opens exactly like a file chosen in the Open dialog, and an unreadable path is reported by name without discarding the rest of the batch. The package declares `text/plain` for `.txt` and `text/markdown` for `.md` with the `Editor` role and no default rank, so the desktop entry carries `MimeType=` and the user still chooses which application opens their notes.
+
+**Alternatives:** Declare the associations without reading arguments (rejected: the file manager would launch an empty window); pass the path through an environment variable or a temporary file (rejected: argv is the launcher contract, and a queue is simpler than a side channel); let the frontend scan the database for the newest associated file (rejected: ambiguous and racy); one process per opened file (rejected: one database and one window by design); claim the default handler (rejected: the user decides, and a package must not take over `.txt` on install).
+
+**Reason:** The launcher contract is the command line. Queuing in Rust rather than emitting a payload immediately keeps the first launch, a cold second launch and a second launch during startup equally reliable.
+
+**Consequences:** The session allowlist grows by the paths a launcher names, still canonical and extension-checked; sizes and encodings are still rejected by `file_io` with the file named in the message. Packages advertise the two MIME types but no defaults, so `xdg-mime`/KDE associations change only when the user asks for them. A path outside the supported formats is ignored silently by the launcher, which is the same behaviour as dropping such a file on the window.

@@ -2,7 +2,8 @@
 
 LiNote is a lightweight, local-first Linux notepad. One window, a tab for each note, plain or rich
 text, and no account, cloud or telemetry: your writing stays on your machine and is saved
-automatically. Files open and save as standard `.txt` or `.md`.
+automatically. Notes open and save as standard `.txt` or `.md` files, including from your file
+manager.
 
 ## Install
 

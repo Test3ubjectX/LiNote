@@ -537,6 +537,9 @@ export class WorkspaceController {
 
   openFile = (): Promise<boolean> => this.enqueue(() => this.openFileNow());
 
+  openPaths = (paths: readonly string[]): Promise<boolean> =>
+    this.enqueue(() => this.openPathsNow(paths));
+
   importFile = (): Promise<boolean> => this.enqueue(() => this.importFileNow());
 
   saveActiveTab = (saveAs = false): Promise<boolean> =>
@@ -574,10 +577,50 @@ export class WorkspaceController {
       this.emit();
       return false;
     }
+    let path: string | null;
     try {
-      const path = await this.fileService.pickOpenFile();
-      if (path === null) return false;
+      path = await this.fileService.pickOpenFile();
+    } catch (error) {
+      this.reportError(error, 'The file could not be opened.');
+      return false;
+    }
+    if (path === null) return false;
+    return this.openPathNow(path);
+  }
 
+  /**
+   * Opens files named on the command line or handed over by a second launch.
+   * Each path goes through the same checks as a file chosen in the Open dialog;
+   * one bad path is reported without stopping the rest.
+   */
+  private async openPathsNow(paths: readonly string[]): Promise<boolean> {
+    const unique = [...new Set(paths.filter((path) => path.length > 0))];
+    if (unique.length === 0) return false;
+    if (this.activeTabId && !(await this.flushNote(this.activeTabId, 'open'))) {
+      this.setError('The current note could not be saved, so no file was opened.');
+      this.emit();
+      return false;
+    }
+    let opened = false;
+    let failure: string | null = null;
+    for (const path of unique) {
+      if (await this.openPathNow(path)) {
+        opened = true;
+      } else {
+        // A later successful open clears the error banner; keep the failure so
+        // the user still learns that one of the paths could not be opened.
+        failure = this.lastError;
+      }
+    }
+    if (failure !== null) {
+      this.setError(failure);
+      this.emit();
+    }
+    return opened;
+  }
+
+  private async openPathNow(path: string): Promise<boolean> {
+    try {
       const alreadyOpen = this.tabs.find((tab) => tab.session.external?.path === path);
       if (alreadyOpen) {
         await this.selectTabNow(alreadyOpen.id);
@@ -625,7 +668,13 @@ export class WorkspaceController {
       this.addCreatedTab(created, session, decoded.warnings);
       return true;
     } catch (error) {
-      this.reportError(error, 'The file could not be opened.');
+      this.setError(
+        `“${displayFileName(path)}” could not be opened: ${describeError(
+          error,
+          'the file could not be read.',
+        )}`,
+      );
+      this.emit();
       return false;
     }
   }

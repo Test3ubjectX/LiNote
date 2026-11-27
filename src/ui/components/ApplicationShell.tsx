@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AboutDialog } from './AboutDialog';
 import { BackupRestoreDialog } from './BackupRestoreDialog';
@@ -168,6 +169,36 @@ export function ApplicationShell() {
   useEffect(() => {
     flushAllRef.current = workspace.flushAll;
   }, [workspace.flushAll]);
+
+  // Files named on the command line (first launch) and by a second launch are
+  // queued in Rust. Draining the queue once the workspace is ready, and again on
+  // each `open-paths` event, avoids losing a path that arrives before the webview
+  // is listening.
+  const openPendingRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    openPendingRef.current = () => {
+      if (!isTauriRuntime() || !workspace.ready) return;
+      void backend
+        .takePendingOpens()
+        .then((paths) => (paths.length > 0 ? workspace.openPaths(paths) : undefined))
+        .catch(() => undefined);
+    };
+  }, [workspace]);
+
+  useEffect(() => {
+    openPendingRef.current();
+  }, [workspace.ready]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    void listen('open-paths', () => openPendingRef.current())
+      .then((cleanup) => {
+        unlisten = cleanup;
+      })
+      .catch(() => undefined);
+    return () => unlisten?.();
+  }, []);
 
   // Only future tabs change mode; the note in front of the writer never does.
   useEffect(() => {

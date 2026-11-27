@@ -301,6 +301,61 @@ describe('external file workflows', () => {
     expect(controller.getSnapshot().tabs).toHaveLength(1);
   });
 
+  it('opens files named on the command line without a dialog', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    service.addFile('/tmp/from-launcher.txt', 'Hello');
+    service.addFile('/tmp/from-launcher.md', '# Hello\n');
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+
+    expect(await controller.openPaths(['/tmp/from-launcher.txt', '/tmp/from-launcher.md'])).toBe(
+      true,
+    );
+
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.lastError).toBeNull();
+    expect(snapshot.tabs).toHaveLength(2);
+    expect(snapshot.tabs.map((tab) => tab.session.external?.path)).toEqual([
+      '/tmp/from-launcher.txt',
+      '/tmp/from-launcher.md',
+    ]);
+    expect(snapshot.activeTabId).toBe(snapshot.tabs[1]?.id);
+    expect(snapshot.tabs[0]?.session.mode).toBe('plain');
+    expect(snapshot.tabs[1]?.session.mode).toBe('rich');
+    expect(service.openQueue).toHaveLength(0);
+  });
+
+  it('collapses a repeated command-line path and focuses the open tab', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    service.addFile('/tmp/once.txt', 'Once');
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+
+    expect(await controller.openPaths(['/tmp/once.txt', '/tmp/once.txt'])).toBe(true);
+    expect(controller.getSnapshot().tabs).toHaveLength(1);
+    expect(controller.getSnapshot().lastError).toBeNull();
+
+    expect(await controller.openPaths(['/tmp/once.txt'])).toBe(true);
+    expect(controller.getSnapshot().tabs).toHaveLength(1);
+    expect(controller.getSnapshot().notice).toMatch(/already open/);
+  });
+
+  it('reports an unreadable command-line path but opens the rest', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    service.addFile('/tmp/kept.md', '# Kept\n');
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+
+    expect(await controller.openPaths(['/tmp/missing.txt', '/tmp/kept.md'])).toBe(true);
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.tabs).toHaveLength(1);
+    expect(snapshot.tabs[0]?.session.external?.path).toBe('/tmp/kept.md');
+    expect(snapshot.lastError).toContain('missing.txt');
+  });
+
   it('does not create a tab when parsing fails, and leaves the workspace intact', async () => {
     const { repository } = repositoryPair();
     const service = new FakeFileService();
