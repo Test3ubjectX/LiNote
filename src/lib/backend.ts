@@ -33,6 +33,21 @@ export interface ValidationStep {
   readonly detail: string;
 }
 
+/** Which text types currently open in LiNote. */
+export interface DefaultAppStatus {
+  readonly plainText: boolean;
+  readonly markdown: boolean;
+  /** False when LiNote cannot be chosen on this system at all. */
+  readonly available: boolean;
+  readonly unavailableReason: string | null;
+}
+
+export interface MakeDefaultOutcome {
+  readonly status: DefaultAppStatus;
+  /** What still opens elsewhere after the attempt; null when both types are set. */
+  readonly problem: string | null;
+}
+
 /**
  * The result of a notify-only update check. `state` is the only field the UI
  * branches on; every other field is optional detail for the chosen state.
@@ -215,6 +230,19 @@ export const backend = {
   /** Opens an allowlisted release page in the system browser. */
   openReleaseUrl(url: string): Promise<void> {
     return invoke<void>('open_release_url', { url });
+  },
+
+  /** Reads the desktop's current handler for text and Markdown documents. */
+  defaultAppStatus(): Promise<DefaultAppStatus> {
+    return invoke<DefaultAppStatus>('default_app_status');
+  },
+
+  /**
+   * Makes LiNote the handler for both text types. The user asks for this from
+   * Settings; installation never takes the default.
+   */
+  makeDefaultApp(): Promise<MakeDefaultOutcome> {
+    return invoke<MakeDefaultOutcome>('default_app_make_default');
   },
 
   /** Files named on the command line, drained once per launch and once per event. */

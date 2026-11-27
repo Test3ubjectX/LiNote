@@ -439,3 +439,17 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** It closes the authenticity gap with a short-lived credential the workflow already has, adds nothing to the application, and fails closed: a modified or locally rebuilt file does not verify.
 
 **Consequences:** Provenance exists only for artifacts built by the release workflow in this public repository; a manual offline build has checksums only. Verifying needs `gh` 2.49 or newer and network access to GitHub. Repository settings must permit the job to request those permissions, and the release documentation and README state the command and its limits. No signing key, secret or extra runtime dependency is introduced.
+
+## D-065 — The default text handler is chosen in Settings and verified
+
+**Status:** Accepted (product owner asked for the control, 2026-11-27).
+
+**Context:** D-061 gives the packages editor associations but no default rank, so the desktop offers LiNote without taking a file type from the current editor. The owner wanted to be able to set it without hunting through system settings. Changing the default from an application is unusual: it writes desktop state outside LiNote's own storage, and `xdg-mime` can report success, print warnings, or exit non-zero while still recording the change depending on the desktop.
+
+**Decision:** Settings has a **Default app** group that shows `text/plain` and `text/markdown` separately, with the handler the desktop reports and one **Make LiNote the default** button when either is not LiNote. The Rust `default_app` module runs `xdg-mime default LiNote.desktop text/plain text/markdown` with fixed arguments and no shell, then re-queries both types and returns the observed state; the command's exit status is not trusted as proof. The button is absent when both types already open in LiNote and unavailable, with the reason, when the desktop entry is missing (an AppImage that was never integrated) or `xdg-mime` cannot run. Both packages declare `xdg-utils` as a dependency. The package still ships no default rank and no post-install script.
+
+**Alternatives:** A post-install script that claims the default (rejected: it would take over `.txt` without the user asking, contradicting D-061); only documenting the KDE and GNOME steps (rejected: the owner asked for the control and system settings differ per desktop); writing `mimeapps.list` directly (rejected: the XDG fallback order and desktop-specific caches are `xdg-mime`'s job); a desktop-specific D-Bus or KConfig call (rejected: one implementation would need several backends to cover Fedora, Debian and the desktops they ship).
+
+**Reason:** The XDG utility is the shared contract, and re-reading the association is the only evidence that the desktop recorded the choice. A fixed argument list keeps the command from becoming a general launcher.
+
+**Consequences:** Choosing the default is a user action, never an installation effect, and the UI tells the truth when only one type changed. The control needs `xdg-utils` at runtime; without it the group explains that the default must be set in the desktop's file associations. `text/plain` is broader than Windows Notepad's `.txt`: it includes extensionless notes, logs, configuration files and source files, and the group says so. The association lives in the user's desktop configuration, so uninstalling LiNote leaves it pointing at a missing entry until the desktop or the user changes it.

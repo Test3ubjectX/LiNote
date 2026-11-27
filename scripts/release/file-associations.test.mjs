@@ -39,6 +39,22 @@ test('LiNote does not claim to be the default handler', () => {
   }
 });
 
+test('both Linux packages depend on the tool the default-app control calls', () => {
+  for (const packageName of ['deb', 'rpm']) {
+    const depends = config.bundle?.linux?.[packageName]?.depends ?? [];
+    assert.ok(
+      depends.includes('xdg-utils'),
+      `${packageName} must depend on xdg-utils for the Settings control`,
+    );
+  }
+});
+
+test('the default-app control uses fixed arguments and no shell', () => {
+  const source = read('src-tauri/src/default_app.rs');
+  assert.match(source, /Command::new\("xdg-mime"\)/, 'the control calls xdg-mime directly');
+  assert.doesNotMatch(source, /Command::new\("(?:sh|bash|zsh)"\)/, 'no command may run a shell');
+});
+
 test('the running binary accepts paths from a launcher', () => {
   assert.match(lib, /std::env::args_os\(\)\.skip\(1\)/, 'first launch must read the command line');
   assert.match(

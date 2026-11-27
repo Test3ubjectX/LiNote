@@ -357,7 +357,8 @@ describe('external file workflows', () => {
 
     expect(await controller.openPaths(['/tmp/once.txt'])).toBe(true);
     expect(controller.getSnapshot().tabs).toHaveLength(1);
-    expect(controller.getSnapshot().notice).toMatch(/already open/);
+    // Reopening brings the existing tab forward without a redundant notice.
+    expect(controller.getSnapshot().notice).toBeNull();
   });
 
   it('reports an unreadable command-line path but opens the rest', async () => {

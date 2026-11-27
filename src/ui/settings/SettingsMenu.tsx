@@ -6,6 +6,8 @@ import { ACCENT_PRESETS, accentContrastColour } from '../theme/appearanceSetting
 import type { ThemeMode } from '../theme/appearanceSettings';
 import { useTheme } from '../theme/useTheme';
 import { Switch } from '../components/Switch';
+import { DefaultAppSettings } from './DefaultAppSettings';
+import type { DefaultAppController } from './useDefaultApp';
 
 export interface SettingsMenuSettings {
   readonly defaultMode: EditingMode;
@@ -16,6 +18,7 @@ export interface SettingsMenuSettings {
   readonly onCursorPositionChange: (enabled: boolean) => void;
   readonly wordCount: boolean;
   readonly onWordCountChange: (enabled: boolean) => void;
+  readonly defaultApp: DefaultAppController;
   readonly spellEnabled: boolean;
   readonly spellAvailable: boolean;
   readonly spellLanguage: string;
@@ -63,6 +66,7 @@ export function SettingsMenu({
   onCursorPositionChange,
   wordCount,
   onWordCountChange,
+  defaultApp,
   spellEnabled,
   spellAvailable,
   spellLanguage,
@@ -284,6 +288,8 @@ export function SettingsMenu({
               onChange={onLineNumbersChange}
             />
           </fieldset>
+
+          <DefaultAppSettings defaultApp={defaultApp} />
 
           <fieldset className="settings-group">
             <legend>Status bar</legend>

@@ -37,6 +37,7 @@ import { backend, describeError, isTauriRuntime } from '../../lib/backend';
 import { getPrintService } from '../../lib/printing';
 import { createMenuDefinitions } from '../menus/menuDefinitions';
 import { useFindReplace } from '../find/useFindReplace';
+import { useDefaultApp } from '../settings/useDefaultApp';
 import { useWritingPreferences } from '../settings/useWritingPreferences';
 import { useSpellPreferences } from '../spell/useSpellPreferences';
 import { useSpellcheck } from '../spell/useSpellcheck';
@@ -69,6 +70,7 @@ export function ApplicationShell() {
   const workspace = useWorkspace(undefined, { interactions: fileDialogs.interactions });
   const spellPrefs = useSpellPreferences();
   const writingPrefs = useWritingPreferences();
+  const defaultApp = useDefaultApp();
   const updates = useUpdateCheck();
   const backupService = useMemo(() => getBackupService(), []);
   const printService = useMemo(() => getPrintService(), []);
@@ -710,6 +712,7 @@ export function ApplicationShell() {
             onCursorPositionChange: writingPrefs.setCursorPosition,
             wordCount: writingPrefs.wordCount,
             onWordCountChange: writingPrefs.setWordCount,
+            defaultApp,
             spellEnabled: spellPrefs.enabled,
             spellAvailable: spell.available,
             spellLanguage: effectiveSpellLanguage,

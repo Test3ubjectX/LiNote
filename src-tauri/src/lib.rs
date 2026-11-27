@@ -1,4 +1,5 @@
 mod backup;
+mod default_app;
 mod file_io;
 mod open_paths;
 mod printing;
@@ -488,6 +489,21 @@ fn open_release_url(url: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|_| "The release page could not be opened in a browser.".to_string())
+}
+
+// ----- Default application -----
+
+/// Reads whether LiNote currently opens text and Markdown documents. Read-only.
+#[tauri::command]
+fn default_app_status() -> default_app::DefaultAppStatus {
+    default_app::status(&default_app::SystemDesktop)
+}
+
+/// Makes LiNote the handler for both text types at the user's request. The
+/// package never claims the default on install (D-061).
+#[tauri::command]
+fn default_app_make_default() -> default_app::MakeDefaultOutcome {
+    default_app::make_default(&default_app::SystemDesktop)
 }
 
 // ----- Spell checking -----
@@ -1027,6 +1043,8 @@ pub fn run() {
             save_setting,
             check_for_update,
             open_release_url,
+            default_app_status,
+            default_app_make_default,
             spell_languages,
             spell_set_language,
             spell_check,

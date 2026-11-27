@@ -56,6 +56,9 @@ The packages declare `.txt` (`text/plain`) and `.md` (`text/markdown`) as editor
 a file manager can offer LiNote for a note. No default handler is claimed, and the binary opens a
 path passed by the launcher (D-061). A text file with no extension
 is accepted too and opens as plain text (D-062); files with other extensions are refused.
+Settings offers the user a **Make LiNote the default** action, which calls `xdg-mime` with fixed
+arguments and then reads both associations back before showing the result (D-065). It is the only
+way LiNote changes the default, and it never happens at install time.
 
 ## Package contents
 
@@ -106,8 +109,8 @@ corresponding source**, and GitHub attaches source archives to every release aut
 
 | Format | Declared dependencies | Source |
 |---|---|---|
-| DEB | `libwebkit2gtk-4.1-0, libgtk-3-0` | Tauri's default list; a real `apt install` in a clean Debian 13 container pulls both |
-| RPM | `webkit2gtk4.1, gtk3` plus automatic `libwebkit2gtk-4.1.so.0()(64bit)` and `libgtk-3.so.0()(64bit)` | Verified by a real install in a clean Fedora 44 container |
+| DEB | `libwebkit2gtk-4.1-0, libgtk-3-0, xdg-utils` | Tauri's default list, verified by a real `apt install` in a clean Debian 13 container, plus `xdg-utils` for the default-app control (D-065) |
+| RPM | `webkit2gtk4.1, gtk3, xdg-utils` plus automatic `libwebkit2gtk-4.1.so.0()(64bit)` and `libgtk-3.so.0()(64bit)` | Tauri's list, verified by a real install in a clean Fedora 44 container, plus `xdg-utils` for the default-app control (D-065) |
 
 All three formats ship the same application. The AppImage bundles GTK 3, WebKitGTK 4.1 and
 JavaScriptCore (about 130 MB of libraries) and loads them from the bundle. It is still **not**

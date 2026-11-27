@@ -623,9 +623,10 @@ export class WorkspaceController {
     try {
       const alreadyOpen = this.tabs.find((tab) => tab.session.external?.path === path);
       if (alreadyOpen) {
+        // The file is already in front of the user; selecting its tab is the whole
+        // feedback. A notice would report that nothing happened when the point is
+        // that the document is there.
         await this.selectTabNow(alreadyOpen.id);
-        this.notice = `“${displayFileName(path)}” is already open.`;
-        this.emit();
         return true;
       }
 

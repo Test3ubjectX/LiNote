@@ -8,6 +8,12 @@
 - **File associations:** the RPM and DEB declare `.txt` (`text/plain`) and `.md` (`text/markdown`) as editor associations, with `Exec=linote %f` so the chosen file is passed. No default handler is claimed, so the user still chooses what opens their notes. The AppImage reuses the DEB entry, so it carries the field code as well.
 - **Extensionless text:** a text file with no extension (`Idiums`, `Makefile`) opens as plain text and saves back to the same name. File managers offer LiNote through `text/plain`, which includes such files, so the launcher now accepts them instead of opening an empty window.
 
+### Default app and toolbar polish
+
+- **Default app control:** Settings now shows whether plain text and Markdown open in LiNote, and offers **Make LiNote the default** when they do not. The change is made through `xdg-mime` with fixed arguments, and both associations are read back afterwards, so a partial result is reported honestly instead of assumed. Installing LiNote still claims no default; the choice is the user's. Both packages depend on `xdg-utils`, and the group explains when the desktop entry is missing (an AppImage that was never integrated).
+- **No repeated-file notice:** opening a file from a launcher or the Open dialog when a tab already holds it now brings that tab forward without a notice; the document being there is the feedback. Save As still refuses to overwrite a file open in another tab.
+- **Aligned text-style control:** the font, size and paragraph capsule is now exactly as tall as the icon buttons beside it, with tighter widths and a consistent chevron inset, so it no longer overshoots the formatting toolbar.
+
 ### Release integrity
 
 - **Build provenance:** every published DEB, RPM, AppImage and `install.sh` now carries a GitHub build-provenance attestation, binding the file to this repository's release workflow and commit. `gh attestation verify <file> --repo Test3ubjectX/LiNote` checks it; `SHA256SUMS` remains for offline checks. No signing key or secret is stored, and the application makes no network request for this.

@@ -47,6 +47,10 @@ gh attestation verify LiNote-0.1.2-1.x86_64.rpm --repo Test3ubjectX/LiNote
 
 Start LiNote from your application menu, or run `linote`.
 
+Installing LiNote does not take over `.txt` or `.md` files. To make it the default, open
+**Settings → Default app** and press **Make LiNote the default**; the panel shows which of the two
+types LiNote currently opens. An AppImage must be integrated with your desktop first.
+
 ## Updating
 
 LiNote checks for a newer release at most once a day and only notifies you; it never downloads or

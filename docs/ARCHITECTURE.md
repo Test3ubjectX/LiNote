@@ -326,6 +326,17 @@ of the batch still opens. A second launch is forwarded by the single-instance pl
 which queues its arguments, emits the event and focuses the existing window, so one window
 and one database remain the rule (D-061).
 
+### Choosing the default application
+
+Settings shows whether `text/plain` and `text/markdown` currently open in LiNote and offers a
+button that asks the desktop to change both. `default_app::status` reads each association with
+`xdg-mime query default`; `make_default` runs `xdg-mime default LiNote.desktop text/plain
+text/markdown` with literal arguments, then re-reads both, because the tool's exit status is not
+reliable proof on every desktop. The returned state is what the UI shows, so a partial change is
+visible. The control is unavailable when no desktop entry is installed (an AppImage that was not
+integrated) or `xdg-mime` is missing, and the packages depend on `xdg-utils` for it. Installing
+LiNote still claims no default (D-061, D-065).
+
 ## Editor architecture
 
 The production editor uses raw ProseMirror (D-025) with the canonical schema v2: paragraphs, headings 1–3, flat lists, and bold/italic/underline/strikethrough/link/colour/highlight/font-family/font-size/alignment marks. Plain mode is a projection; replacement edits are reconciled with line anchors → token anchors → character alignment. Unchanged content keeps marks/alignment; inserted characters inherit nearest marks; completely rewritten lines lose marks; new lines are paragraphs; splits/merges follow the documented block rules. The rendering and reconciliation guarantees and limitations are unchanged.
@@ -382,6 +393,7 @@ src/lib/backup/              Backup service contract/client and manifest DTOs
 src/ui/find/                 Find/replace hook
 src/ui/spell/                Spell preferences and debounced checker
 src-tauri/src/file_io.rs     External document file boundary
+src-tauri/src/default_app.rs User-chosen default text handler, verified after the change
 src-tauri/src/spell.rs       Local Hunspell dictionary service
 src-tauri/src/printing.rs    WebView printing and PDF export
 src-tauri/src/backup.rs      Backup archive, validation, staged restore
