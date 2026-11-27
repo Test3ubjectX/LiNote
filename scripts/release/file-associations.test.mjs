@@ -60,3 +60,10 @@ test('both Linux packages pass the chosen file to the binary', () => {
   assert.match(template, /MimeType=\{\{mime_type\}\}/, 'MimeType must come from the bundle');
   assert.match(template, /^StartupWMClass=\{\{exec\}\}$/m, 'the taskbar needs the app id');
 });
+
+test('the release workflow checks the AppImage entry', () => {
+  const workflow = read('.github/workflows/release.yml');
+  assert.match(workflow, /name: Verify the Linux desktop entry/);
+  assert.match(workflow, /Exec=linote %f/, 'the AppImage entry must carry %f');
+  assert.match(workflow, /MimeType=text\/plain;text\/markdown/);
+});

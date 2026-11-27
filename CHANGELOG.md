@@ -5,7 +5,7 @@
 ### Open from the file manager
 
 - **Launcher paths:** `linote note.txt`, and a file manager's "Open with LiNote", now open the note in a tab. A second launch hands its path to the running window instead of starting another instance, and a path that cannot be read is reported by name without dropping the files that can.
-- **File associations:** the RPM and DEB declare `.txt` (`text/plain`) and `.md` (`text/markdown`) as editor associations, with `Exec=linote %f` so the chosen file is passed. No default handler is claimed, so the user still chooses what opens their notes.
+- **File associations:** the RPM and DEB declare `.txt` (`text/plain`) and `.md` (`text/markdown`) as editor associations, with `Exec=linote %f` so the chosen file is passed. No default handler is claimed, so the user still chooses what opens their notes. The AppImage reuses the DEB entry, so it carries the field code as well.
 - **Extensionless text:** a text file with no extension (`Idiums`, `Makefile`) opens as plain text and saves back to the same name. File managers offer LiNote through `text/plain`, which includes such files, so the launcher now accepts them instead of opening an empty window.
 
 ### Repository tidy-up

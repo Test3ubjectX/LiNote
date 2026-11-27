@@ -50,8 +50,9 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 28 | Rounder chrome: pill tabs, circular toolbar targets, capsule mode switch, save pill | light/dark screenshots of the real bundle in Chromium + native dark window screenshot | PASS — active tab is an accent-tinted chip, groups are separated by space, the status line ends in a save pill |
 | 29 | Each menu opens under its trigger and stays inside the window | Playwright `opens the Help menu under its trigger, inside the window` + native Help screenshot | PASS — Help panel x equals the trigger's left edge, its right edge stays inside the viewport, and the panel draws no focus ring of its own |
 | 30 | A note opens from the launcher and from a second launch | headless `fedora:44` container, real release binary: `linote /notes/one.txt`, then `linote /notes/two.md`, then `linote /notes/ignore.html` | PASS — the first launch opens one.txt and keeps running, the second exits 0 and the running window opens two.md, and the unsupported `.html` argument is ignored. The database records exactly the two notes and two tabs |
-| 31 | The packages hand the chosen file to the binary | extracted `LiNote.desktop` from the built DEB and RPM | PASS — `Exec=linote %f`, `MimeType=text/plain;text/markdown`, `StartupWMClass=linote`; the association is `Editor` with no default handler claimed |
+| 31 | The packages hand the chosen file to the binary | extracted `LiNote.desktop` from the built DEB, RPM and AppImage | PASS — `Exec=linote %f`, `MimeType=text/plain;text/markdown`, `StartupWMClass=linote`; the association is `Editor` with no default handler claimed. The AppImage reuses the DEB data directory and carries the same entry |
 | 32 | An extensionless text file opens as plain text | headless `fedora:44` container, real release binary: `linote /notes/Idiums`, then `linote /notes/ordinary.txt`, then `linote /notes/ignore.html` | PASS — the extensionless file and the `.txt` both open and are stored as `external_format = txt`, the `.html` argument is still refused, and one instance served both files (D-062) |
+| 33 | The Debian package starts and opens launcher paths on Debian 13 | `debian:trixie` container with Xvfb: install the built DEB, then `linote /notes/Idiums`, `linote /notes/plain.txt`, `linote /notes/ignore.html` | PASS — the installed binary starts, the second launch hands over, both text files are stored as `external_format = txt`, `.html` is refused and two tabs remain. The entry validates and carries `%f`. Dialogs, printing and a real desktop session are still unverified |
 
 The PDF probe used the same `PrintOperation` settings as `printing.rs`
 (`output-uri`, `output-file-format=pdf`, A4, 18/16 mm margins) and the real
@@ -99,7 +100,8 @@ prove a desktop launch or the tray and taskbar appearance.
 Row 30 used the release binary mounted into the container; the package entry was checked
 by extracting it from the built bundles. The desktop entry is generated from
 `packaging/li-note.desktop`, so a missing `%f` would fail the release test rather than a
-manual check.
+manual check. Row 33 is a containered Debian 13 runtime check, not a desktop session:
+native dialogs, printing and a real Debian desktop remain outstanding.
 
 The Debian round-trip used `debian:trixie` with the same sequence
 (`apt install` 0.1.0, `apt install` 0.1.1, `apt remove`, reinstall, `dpkg -r`) and added a

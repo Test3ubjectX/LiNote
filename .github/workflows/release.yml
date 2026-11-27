@@ -117,6 +117,16 @@ jobs:
       - name: Build packages and the AppImage
         run: npm run tauri:build -- --bundles deb,rpm,appimage
 
+      - name: Verify the Linux desktop entry
+        run: |
+          set -euo pipefail
+          # The AppImage reuses the DEB data directory, so this also proves the
+          # entry inside the AppImage carries the field code and MIME types.
+          entry=$(find target/release/bundle/appimage -path '*.AppDir/usr/share/applications/*.desktop' -print -quit)
+          test -n "$entry"
+          grep -Eq '^Exec=linote %f$' "$entry"
+          grep -Eq '^MimeType=text/plain;text/markdown$' "$entry"
+
       - name: Collect artifacts and checksums
         run: |
           set -euo pipefail
