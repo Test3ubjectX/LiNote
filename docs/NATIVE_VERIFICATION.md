@@ -43,7 +43,7 @@ pointer, right-click, or answer a native file dialog. Screenshots were captured 
 | 21 | New tab opens in plain-text mode | Playwright `opens new tabs in plain-text mode by default` | PASS — plain editor and `Plain text` status; Verified in the real UI, not by a native click |
 | 22 | New tab opens in plain-text mode (native window) | AT-SPI: activate `New tab`, read the `Plain` toggle and the editor role | PASS — a second tab appears with `Plain` pressed and the `Plain-text editor` entry exposed |
 | 23 | OS title bar removed; controls work | screenshots + AT-SPI on the real window | PASS — no compositor title bar; `Maximise window` becomes `Restore window` and back; `Close window` flushed and exited (`pgrep` = 0) |
-| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | screenshot after installing a user-level `dev.linote.app.desktop` with `Icon=linote-stack` | PENDING visual confirmation with the D-059 artwork. The 0.1.1 package installs its own `LiNote.desktop` with `Icon=linote` and the regenerated PNGs at 32, 128, 256 and 512 px; the development entry and `linote-stack` PNGs are also installed and `kiconfinder6` resolves the 256 px file. Relaunch and confirm the taskbar shows the stacked sheets, not the old bevel icon |
+| 24 | Taskbar/window icon is the LiNote notepad, not the Wayland fallback | Wayland protocol trace (`WAYLAND_DEBUG=1`), packaged entry and icon digests | VERIFIED BY MECHANISM, visual glance pending — the release binary sets `xdg_toplevel.set_app_id("linote")`, and 0.1.1 installs exactly one entry, `LiNote.desktop`, with `StartupWMClass=linote` and `Icon=linote`. The four packaged PNGs are byte-identical to `src-tauri/icons` (D-059), `kiconfinder6 linote` resolves the 256 px file, and no entry references the old `linote-3d`/`linote-orange` icons; the stale user-level `dev.linote.app.desktop` that shadowed the package is gone. Plasma maps the app id to that entry through `StartupWMClass`, which is how the stale dev entry was being matched before. A one-glance taskbar confirmation is still outstanding |
 | 25 | Drag the window; resize from every edge | needs pointer drag | NOT RUN — `start_dragging`/`start_resize_dragging` paths are wired but cannot be injected here |
 | 26 | App mark before the first tab; muted orange accent | active-window screenshot | PASS for placement and accent — the mark sits left of the first tab, and the tab line / mode switch / status dot use `#efa97e` in dark mode. The screenshot predates D-059; the mark now draws the stacked sheets, guarded by `AppMark.test.tsx` |
 | 27 | Menu bar holds File, Edit, View, Help only; spell checking under Edit | active-window screenshot + AT-SPI on the real window | PASS — no Tools or Format triggers; opening Edit shows `Disable spell checking` and `Spell check settings…` |
@@ -57,7 +57,8 @@ pipeline and the print stylesheet, **not** the menu → command wiring.
 
 Rows 17–19 were captured after the interface refinements below. Row 21 is a Playwright
 assertion; row 22 repeats it on the real window through AT-SPI, which is the stronger
-check. Row 24 needs the development desktop entry described in the manual procedure.
+check. Row 24 is established from the shipped package, the released binary's Wayland
+app id and matching icon digests; only the final glance at the taskbar is left.
 
 `pdfinfo`: `Pages: 7`, `Page size: 595 x 842 pts (A4)`. `pdftotext`: “Grüße”, “café”,
 “naïve Unicode”, “Section 45” all present; the link is text, not a `/Annots`
@@ -67,9 +68,10 @@ annotation.
 
 | Check | Result |
 |---|---|
-| RPM install in a clean `fedora:44` container | PASS — 157 packages installed from a local file, including `webkit2gtk4.1` and `gtk3`; `rpm -q li-note` reports `0.1.0-1` |
-| RPM reinstall over the installed package (upgrade path) | PASS — exits 0 and leaves a seeded `~/.local/share/dev.linote.app/linote.db` in place |
-| RPM removal | PASS — `/usr/bin/linote` and `/usr/share/applications/LiNote.desktop` gone, the seeded database still present |
+| RPM install in a clean `fedora:44` container | PASS — `dnf install` from a local file completes in 47 s and pulls `webkit2gtk4.1`, `gtk3` and the rest from the Fedora repositories; `rpm -q li-note` reports `0.1.0-1`. The package has no scriptlets, so install, upgrade and erase are pure file operations |
+| RPM in-place upgrade 0.1.0 → 0.1.1 in a clean container | PASS — a 0.1.0 package rebuilt from tag `v0.1.0` is replaced by the published 0.1.1 package in one `dnf upgrade` transaction. Afterwards `rpm -q li-note` reports `0.1.1-1`, exactly one package is registered, the binary digest changes, `rpm -V` is silent and every packaged path exists. Both versions package the same eight paths |
+| RPM upgrade and removal leave user data untouched | PASS — a seeded `~/.local/share/dev.linote.app` (`linote.db` plus `localstorage/prefs`) is byte-identical after the install, after the upgrade and after removal |
+| RPM removal, `dnf remove` and `rpm -e` | PASS — both unregister the package and remove `/usr/bin/linote`, `LiNote.desktop` and all four icon sizes; notes and settings stay. An empty `/usr/share/licenses/li-note/` directory remains, which is cosmetic |
 | Desktop entry validity | PASS — `desktop-file-validate` on the entry extracted from the RPM |
 | DEB dependency resolution | PASS — `apt-get install -s` on Debian 13 resolves the package without conflicts |
 | AppImage launch | PASS — started on Fedora 44 Wayland with `XDG_DATA_HOME` pointed at a temporary directory; created `dev.linote.app/linote.db` and stayed running |
@@ -78,6 +80,13 @@ annotation.
 | RPM in-place upgrade keeps user data | PASS — the upgrade replaced only packaged files; `~/.local/share/dev.linote.app/linote.db` and the restored session survived, and the 0.1.1 window opens without the earlier startup flash |
 | Debian 13 desktop install/launch/dialogs/print | **Not run** — no Debian desktop session available |
 | Update check against a published manifest | **Not yet observed** — `update.json` is published for v0.1.1 and points 0.1.0 installs at the release page, but no scheduled in-app check has been observed against it; parsing, ordering and rejection rules are covered by Rust unit tests and the dialog by Vitest |
+
+The round-trip used `fedora:44` with both packages mounted read-only: `dnf install` of a
+0.1.0 package rebuilt from tag `v0.1.0` (no 0.1.0 package is downloadable any more),
+`dnf upgrade` to the published 0.1.1 package, `dnf remove li-note`, then a reinstall and
+`rpm -e li-note`, with `sha256sum` over a pre-seeded data directory after every step.
+Installing into a container proves the package and its dependency metadata; it cannot
+prove a desktop launch or the tray and taskbar appearance.
 
 ## Not executable in this environment
 
@@ -129,8 +138,12 @@ Run `npm run tauri:dev` and use disposable files in `/tmp`.
 6. **Single instance** — with LiNote open, launch the binary again from a terminal;
    confirm the existing window is raised and no second window appears.
 
-**Taskbar icon on Wayland:** the compositor maps the app id to a desktop entry, so a
-raw `target/release/linote` launch shows the generic Wayland glyph. Install the
+**Taskbar icon on Wayland:** the compositor matches a window to a desktop entry by app
+id. LiNote's window sets `xdg_toplevel.set_app_id("linote")` (measured with
+`WAYLAND_DEBUG=1`), and Plasma resolves the entry through `StartupWMClass=linote`, which
+is how the packaged `LiNote.desktop` matches. With no matching entry, a raw
+`target/release/linote` launch shows the compositor's generic glyph. On a machine with
+the package installed no extra entry is needed; for a bare checkout, install a
 development entry once (paths must match this checkout):
 
 ```bash
@@ -139,10 +152,10 @@ install -m644 src-tauri/icons/32x32.png ~/.local/share/icons/hicolor/32x32/apps/
 install -m644 src-tauri/icons/128x128.png ~/.local/share/icons/hicolor/128x128/apps/linote-stack.png
 install -m644 src-tauri/icons/128x128@2x.png ~/.local/share/icons/hicolor/256x256/apps/linote-stack.png
 install -m644 src-tauri/icons/icon.png ~/.local/share/icons/hicolor/512x512/apps/linote-stack.png
-printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=LiNote' \
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=LiNote (development)' \
   'Exec=/home/test3ubjectx/Documents/LiNote/target/release/linote' \
-  'Icon=linote-stack' 'Terminal=false' 'Categories=Utility;TextEditor;' \
-  > ~/.local/share/applications/dev.linote.app.desktop
+  'Icon=linote-stack' 'StartupWMClass=linote' 'Terminal=false' 'Categories=Utility;TextEditor;' \
+  > ~/.local/share/applications/linote-dev.desktop
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
 kbuildsycoca6 --noincremental
 ```
@@ -155,10 +168,13 @@ npm ci
 npm run tauri:build -- --no-bundle
 ```
 
-The desktop file name must stay `dev.linote.app.desktop` to match the GTK app id, but
-`Icon=` can name any installed icon. KDE caches icon pixmaps in memory: replacing the
-PNG behind an existing icon name can keep showing the old artwork until the panel
-restarts, so name a new icon (`linote-stack` here) instead of overwriting an existing name. Every
-artwork change therefore installs under a fresh icon name.
+The desktop file may carry any name; `StartupWMClass=linote` is what ties it to the
+window, because the app id is the binary name rather than the Tauri identifier. Keep
+`Icon=` pointing at an installed icon. KDE caches icon pixmaps in memory, so replacing
+the PNG behind an existing icon name can keep showing the old artwork until the panel
+restarts; name a new icon (`linote-stack` here) instead of overwriting one, and run
+`kbuildsycoca6` so the new entry is indexed. Artwork shipped inside the package keeps
+the stable name `linote`, so after an upgrade that changes the artwork, restart
+plasmashell if the old pixmap is still on screen.
 
 Record the result of each step; do not mark a step passed without performing it.

@@ -39,5 +39,6 @@ is the first detail to merge into the sheet, and the back sheet must stay visibl
 separate edge rather than a dark border.
 
 On Wayland the compositor picks the taskbar icon from the desktop entry that matches
-the app id, not from the binary: see the `dev.linote.app.desktop` step in
+the window's app id (`linote`, the binary name) through `StartupWMClass`, not from the
+binary itself: see the desktop-entry step in
 [NATIVE_VERIFICATION.md](../../docs/NATIVE_VERIFICATION.md).

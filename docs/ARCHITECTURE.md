@@ -306,11 +306,12 @@ maximised. The close button calls the normal `Window.close()`, so the existing
 `onCloseRequested` flush path runs before `exit_app`.
 
 The window's taskbar icon comes from the desktop environment, not from the webview: on
-Wayland the compositor maps the GTK app id (`dev.linote.app`) to a `.desktop` entry and
-its `Icon`. `src-tauri/icons` holds the PNG set used by the window and by packages; the
-development checkout therefore needs a matching user-level
-`~/.local/share/applications/dev.linote.app.desktop` entry to show the icon in the
-taskbar instead of the compositor's generic Wayland fallback.
+Wayland the compositor matches the window's app id to a `.desktop` entry and its `Icon`.
+The app id is the binary name, `linote`, not the Tauri identifier — `WAYLAND_DEBUG=1`
+shows `xdg_toplevel.set_app_id("linote")` — so Plasma finds the entry through
+`StartupWMClass=linote`, which the packaged `LiNote.desktop` and the development entry
+both set. `src-tauri/icons` holds the PNG set used by the window and by packages; with
+no matching entry the taskbar shows the compositor's generic Wayland fallback.
 
 ## Editor architecture
 
