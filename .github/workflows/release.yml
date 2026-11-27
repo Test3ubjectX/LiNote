@@ -38,6 +38,13 @@ jobs:
   build:
     name: Build release artifacts
     runs-on: ubuntu-24.04
+    # Signing an attestation needs a short-lived OIDC token and the attestations
+    # scope; the repository token itself stays read-only. Nothing is granted to the
+    # workflow as a whole.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
@@ -141,12 +148,25 @@ jobs:
           cd release
           sha256sum ./*.deb ./*.rpm ./*.AppImage ./install.sh | sed 's#  \./#  #' > SHA256SUMS
 
+      - name: Attest the release artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          # GitHub signs a statement that binds each file's digest to this
+          # repository, workflow and commit, so a download can be traced back to the
+          # tagged source without a key of ours (D-064). Only what a user installs or
+          # runs is attested; SHA256SUMS, the notes and update.json are derived files.
+          subject-path: |
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/install.sh
+
       - name: Write release notes and update manifest
         run: |
           set -euo pipefail
           TAG="${{ steps.release.outputs.tag }}"
           VERSION="${{ steps.release.outputs.version }}"
-          NOTES="LiNote $VERSION. Install the package for your distribution and verify it against SHA256SUMS. Changes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md"
+          NOTES="LiNote $VERSION. Install the package for your distribution. Verify the download against SHA256SUMS, or check its build provenance with: gh attestation verify <file> --repo $GITHUB_REPOSITORY. Changes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md"
           printf '%s\n' "$NOTES" > release/RELEASE_NOTES.md
           node scripts/release/manifest.mjs \
             --version "$VERSION" \

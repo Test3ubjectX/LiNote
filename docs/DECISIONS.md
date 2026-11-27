@@ -411,3 +411,31 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** The file manager's contract is the MIME type; the app's check should agree with it. Extensionless is the narrowest change that makes them agree.
 
 **Consequences:** Dotfiles and extensionless notes (`Makefile`, `.bashrc`, `Idiums`) open as plain text and save under the same name. The Open dialog still filters by extension, so extensionless files arrive through the launcher; Save As of such a note suggests `Name.txt`.
+
+## D-063 — The project publishes under the pseudonym Test3ubjectX
+
+**Status:** Accepted (product owner decision, 2026-11-27).
+
+**Context:** Package metadata needs a publisher or maintainer and a copyright line, and the value until now was the repository's own Git identity, documented as a placeholder to replace. The product owner wants to keep the alias and a degree of anonymity rather than publish a legal name and personal address.
+
+**Decision:** Keep `Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>` as publisher and maintainer and `Copyright (C) 2026 Test3ubjectX` as the copyright line in `tauri.conf.json`, the DEB `Maintainer` field and the Debian copyright file; the RPM bundler emits no packager or vendor tag, so an RPM carries no publisher. Contact runs through the public repository: issues for ordinary questions and GitHub private vulnerability reporting for security. The noreply address stays because the DEB maintainer field expects an address, but it is not a monitored mailbox, and the documentation says so.
+
+**Alternatives:** Publish a legal name and a personal address (rejected: the owner wants anonymity); remove the address (rejected: it would produce an invalid or empty packaging field); create a project-only mailbox and alias (rejected: a second account to maintain that would still expose a contact channel the owner does not want).
+
+**Reason:** The alias is a consistent public identity, and packaging fields can be satisfied without publishing personal details. The human author remains the copyright holder under GPL-3.0-or-later; the pseudonym is how the project names itself.
+
+**Consequences:** Packages, the release page and the Debian copyright name the alias. A distributor may ask for a contactable maintainer address; the answer points at the repository, and a change later is a metadata edit plus a new release, with earlier releases keeping the old value. No legal name, postal address or personal email is published anywhere in the project.
+
+## D-064 — Release artifacts carry GitHub build provenance
+
+**Status:** Accepted (product owner asked to finish the release, 2026-11-27).
+
+**Context:** `SHA256SUMS` proves a download matches the published text, but not who built the file: whoever can replace a package can replace the checksum. Releases are built by GitHub Actions from a tag in a public repository, so GitHub's Sigstore-backed attestations need no key of ours and no extra service.
+
+**Decision:** The build job requests `id-token: write` and `attestations: write` (the workflow default stays `contents: read`) and runs `actions/attest`, pinned by commit SHA, over the DEB, RPM, AppImage and `install.sh`. Each statement binds the file digest to this repository, workflow and commit. Users check with `gh attestation verify <file> --repo Test3ubjectX/LiNote`; `SHA256SUMS` remains the offline check and the in-app update check is unchanged.
+
+**Alternatives:** GPG-signed checksums (rejected: a long-lived key to store, protect and rotate, and no trust path for a newcomer); a minisign key committed to the repository (rejected: the same key-management problem); no provenance (rejected: it leaves the publisher-authenticity gap the release documentation had to admit); attesting locally built files (not possible: attestations are issued to a workflow run).
+
+**Reason:** It closes the authenticity gap with a short-lived credential the workflow already has, adds nothing to the application, and fails closed: a modified or locally rebuilt file does not verify.
+
+**Consequences:** Provenance exists only for artifacts built by the release workflow in this public repository; a manual offline build has checksums only. Verifying needs `gh` 2.49 or newer and network access to GitHub. Repository settings must permit the job to request those permissions, and the release documentation and README state the command and its limits. No signing key, secret or extra runtime dependency is introduced.

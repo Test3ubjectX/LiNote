@@ -2,11 +2,11 @@
 
 How LiNote is versioned, packaged, published and checked for updates. The product scope and
 constraints are recorded below; decisions are recorded in
-[DECISIONS.md](DECISIONS.md) (D-052 to D-057).
+[DECISIONS.md](DECISIONS.md) (D-052 to D-064).
 
-**Status:** packages build from the tagged, public repository and the update check is
-notify-only. The application is licensed under GPL-3.0-or-later; each package carries the full
-licence text and the third-party notices.
+**Status:** packages build from the tagged, public repository, the release workflow attests them,
+and the update check is notify-only. The application is licensed under GPL-3.0-or-later; each
+package carries the full licence text and the third-party notices.
 
 ## Version policy
 
@@ -44,8 +44,8 @@ npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file
 | Binary | `/usr/bin/linote` | Cargo package name |
 | Package name | `li-note` | Derived by Tauri from the product name; RPM and DEB agree |
 | Release file names | `LiNote-<version>-1.x86_64.rpm`, `LiNote_<version>_amd64.deb`, `LiNote_<version>_amd64.AppImage` | Product-cased |
-| Publisher / maintainer | `Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>` | The repository's own Git identity; replace when a project identity is chosen |
-| Copyright | `Copyright (C) 2026 Test3ubjectX` | Derived from the repository identity; replace when a legal name or entity is adopted |
+| Publisher / maintainer | `Test3ubjectX <348221983+Test3ubjectX@users.noreply.github.com>` | The project's deliberate pseudonym (D-063). It appears as the DEB `Maintainer` and in the Debian copyright; the RPM bundler emits no packager field. The address is a GitHub noreply alias and is not a monitored mailbox, so contact goes through the repository |
+| Copyright | `Copyright (C) 2026 Test3ubjectX` | The same pseudonym, chosen with the publisher (D-063) |
 | Licence | `GPL-3.0-or-later` (SPDX) | Chosen by the product owner on 2026-11-26 (D-057). The RPM `License` tag uses this identifier; the full text is bundled from [LICENSE](../LICENSE) |
 | Architecture | `x86_64` only | ARM64 is not built, tested or advertised |
 | Source repository | `https://github.com/Test3ubjectX/LiNote` | Public; the tagged tree is the corresponding source |
@@ -120,7 +120,9 @@ guidance when no dictionary is present.
 
 ## Artifact integrity
 
-Releases publish a `SHA256SUMS` manifest next to the packages:
+Two independent checks accompany a release.
+
+**Checksums.** `SHA256SUMS` sits next to the packages:
 
 ```bash
 sha256sum --check SHA256SUMS
@@ -128,12 +130,26 @@ sha256sum --check SHA256SUMS
 
 - Checksums detect corruption and accidental substitution. They do not establish publisher
   authenticity: an attacker able to replace a package can replace the checksum too.
-- Signing is **not** configured. No signing key has been generated, requested or committed.
-  When a signing identity exists, the intended path is either signed manifests or GitHub
-  build-provenance attestations from the workflow, with the key held outside the repository.
+
+**Build provenance.** The release workflow attests the DEB, RPM, AppImage and `install.sh`
+(D-064). GitHub signs a statement that binds each file's digest to this repository, workflow and
+commit, with a short-lived certificate and no key of ours:
+
+```bash
+gh attestation verify LiNote-0.1.2-1.x86_64.rpm --repo Test3ubjectX/LiNote
+```
+
+- A successful check means the file was built by `.github/workflows/release.yml` from that commit
+  in this repository. A modified file, or one rebuilt elsewhere, does not verify.
+- `gh` 2.49 or newer provides `gh attestation`. The attestations are also listed in the
+  repository's Actions tab.
+- Only workflow builds are attested: a local `npm run tauri:build` produces files with checksums
+  only, because no attestation is issued to a local build.
+- The check needs network access to GitHub; `SHA256SUMS` stays the offline check.
 - The workflow builds from the tagged commit only, runs the full quality gates before packaging,
-  and uploads artifacts through a short-lived job token with `contents: write` limited to the
-  publishing job.
+  and grants `id-token: write` and `attestations: write` to the build job solely for signing. The
+  repository token stays read-only outside the publishing job, and no signing key exists in the
+  repository, CI variables or releases.
 
 ## The release workflow
 
@@ -147,10 +163,14 @@ sha256sum --check SHA256SUMS
   `gh release create --verify-tag` refuses to invent a tag. The publish job has no checkout, so it
   passes `--repo "$GITHUB_REPOSITORY"`; without it `gh` looks for a local `.git` directory and
   fails with `not a git repository`.
-- **Permissions:** workflow default `contents: read`; only the publish job elevates to
+- **Permissions:** workflow default `contents: read`. The build job adds `id-token: write` and
+  `attestations: write` only to sign attestations; only the publish job elevates to
   `contents: write`.
-- **Actions:** `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` and
-  `actions/download-artifact` are pinned by commit SHA with the major version in a comment.
+- **Attestations:** after the artifacts and `SHA256SUMS` are collected, `actions/attest` signs one
+  statement per subject (DEB, RPM, AppImage, `install.sh`).
+- **Actions:** `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`,
+  `actions/download-artifact` and `actions/attest` are pinned by commit SHA with the major version
+  in a comment.
 - **Build host:** `ubuntu-24.04` with WebKitGTK 4.1, `patchelf` and `libfuse2t64`; the AppImage
   bundler runs with `APPIMAGE_EXTRACT_AND_RUN=1` so FUSE is not required.
 - **Gates before packaging:** `npm run verify:web` (versions, release tooling, typecheck, lint,
@@ -215,7 +235,8 @@ BASE=https://github.com/Test3ubjectX/LiNote/releases/latest/download
 curl -fsSLO "$BASE/install.sh"
 curl -fsSLO "$BASE/SHA256SUMS"
 grep ' install\.sh$' SHA256SUMS | sha256sum --check
-bash install.sh --base-url "$BASE" --version 0.1.0 --install
+gh attestation verify install.sh --repo Test3ubjectX/LiNote
+bash install.sh --base-url "$BASE" --version 0.1.2 --install
 ```
 
 The script:
@@ -262,6 +283,7 @@ the workflow fetches them at build time over HTTPS, and they are not committed.
 | Launch from package | yes — from the application menu on Fedora 44, and headless under Xvfb | headless under Xvfb only |
 | File dialogs, print/PDF, spell check from package | not exercised (verified on the development build) | no |
 | AppImage launch | yes, from the build directory | yes, from the published asset with WebKitGTK installed |
+| Build provenance | not yet observed: the attestation step first runs on the next tag | same |
 
 Upgrade, removal and the seeded data directory were checked by digest in both container
 round-trips; the earlier note that only a same-version reinstall had been tried is
@@ -279,5 +301,7 @@ is recorded as unverified here and in [NATIVE_VERIFICATION.md](NATIVE_VERIFICATI
 - The package is named `li-note` while the file names are `LiNote-…` (Tauri's derivation).
 - Downgrades are unsupported: an older build refuses a database written by a newer schema. Take a
   backup before downgrading.
-- No signature or provenance is attached yet; verify checksums and use only the official release page.
+- Build provenance covers only files built by the release workflow; a locally built package has
+  checksums only, and no GPG signature is attached. Verify with `gh attestation verify` and use
+  the official release page.
 - ARM64 has no build, package or runtime validation and is not advertised.

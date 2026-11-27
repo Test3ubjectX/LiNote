@@ -6,6 +6,9 @@ Comment: The tagged tree the package was built from is the corresponding source.
  Third-party components and the licence texts they ship are listed in
  /usr/share/doc/li-note/THIRD_PARTY_NOTICES.md, generated from Cargo.lock and
  package-lock.json.
+ Upstream-Contact is a GitHub noreply alias and is not a monitored mailbox.
+ Report issues at the Source URL, and security problems through private
+ vulnerability reporting there; no separate contact address is published.
 Files: *
 Copyright: 2026 Test3ubjectX
 License: GPL-3+

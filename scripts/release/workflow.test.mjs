@@ -43,22 +43,64 @@ test('workflow actions are pinned to full commit SHAs', () => {
   }
 });
 
-test('no action runs on the deprecated Node.js 20 runtime', () => {
-  // checkout, setup-node, upload-artifact and download-artifact moved to the
-  // Node.js 24 runtime in major versions 5, 5, 6 and 7. The comment pins the
-  // intended major, so a downgrade that GitHub would silently force onto
-  // Node.js 24 is visible in review.
+test('the actions that moved to Node.js 24 are not downgraded', () => {
+  // The major that first used the Node.js 24 runtime, per action. The comment pins
+  // the intended major, so a downgrade that GitHub would silently force onto
+  // Node.js 20 is visible in review. Only actions with a Node.js runtime are listed;
+  // actions/attest never ran on Node.js 20, so its major numbering is unrelated.
+  const node24Majors = new Map([
+    ['checkout', 5],
+    ['setup-node', 5],
+    ['upload-artifact', 6],
+    ['download-artifact', 7],
+  ]);
   for (const [name, source] of [
     ['ci.yml', ciWorkflow],
     ['release.yml', workflow],
   ]) {
-    for (const match of source.matchAll(/uses:\s*actions\/[a-z-]+@[0-9a-f]{40}\s*#\s*v(\d+)/g)) {
+    for (const match of source.matchAll(/uses:\s*actions\/([a-z-]+)@[0-9a-f]{40}\s*#\s*v(\d+)/g)) {
+      const minimum = node24Majors.get(match[1]);
+      if (minimum === undefined) continue;
       assert.ok(
-        Number(match[1]) >= 5,
-        `${name}: actions major v${match[1]} still targets Node.js 20`,
+        Number(match[2]) >= minimum,
+        `${name}: actions/${match[1]} v${match[2]} still targets Node.js 20`,
       );
     }
   }
+});
+
+test('the build job attests every file the release ships', () => {
+  const buildJob = workflow.slice(workflow.indexOf('\n  build:'), workflow.indexOf('\n  publish:'));
+  // GitHub signs attestations with a short-lived OIDC token, granted to this job
+  // only; the workflow default stays read-only.
+  assert.match(
+    buildJob,
+    /\n\s+permissions:\n\s+contents: read\n\s+id-token: write\n\s+attestations: write/,
+    'the build job needs id-token and attestations write permissions',
+  );
+  const attestIndex = buildJob.indexOf('name: Attest the release artifacts');
+  assert.ok(attestIndex > 0, 'the build job must attest its artifacts');
+  const step = buildJob.slice(attestIndex);
+  assert.match(
+    step,
+    /uses: actions\/attest@[0-9a-f]{40} # v4/,
+    'the attestation action must be pinned to a full commit SHA',
+  );
+  assert.ok(
+    buildJob.indexOf('name: Collect artifacts and checksums') < attestIndex,
+    'attestation must run after the files are collected',
+  );
+  for (const subject of [
+    'release/*.deb',
+    'release/*.rpm',
+    'release/*.AppImage',
+    'release/install.sh',
+  ]) {
+    assert.ok(step.includes(subject), `${subject} is not attested`);
+  }
+  // The release page must say how to check a download; otherwise only readers of
+  // RELEASE.md discover the attestation exists.
+  assert.match(buildJob, /gh attestation verify <file> --repo \$GITHUB_REPOSITORY/);
 });
 
 test('the publish job names the repository instead of relying on a checkout', () => {
