@@ -316,8 +316,9 @@ no matching entry the taskbar shows the compositor's generic Wayland fallback.
 ### Opening a note from outside the app
 
 A launcher passes `linote <path>`. `open_paths::collect` keeps existing `.txt`/`.md`
-files, resolves relative arguments against the working directory and canonicalises them,
-so `..` and symlinks never reach the file commands, which reject both. The paths join the
+files and text files without an extension (opened as plain text), resolves relative
+arguments against the working directory and canonicalises them, so `..` and symlinks
+never reach the file commands, which reject both. The paths join the
 session allowlist and a Rust queue. The frontend drains it with `take_pending_opens` once
 the workspace is ready and again on every `open-paths` event, then opens each path exactly
 like a file chosen in the Open dialog; an unreadable path is reported by name and the rest
@@ -334,7 +335,7 @@ The production editor uses raw ProseMirror (D-025) with the canonical schema v2:
 - SQLite access, identifiers, titles, document envelopes, modes, setting keys/values, and retention records are validated in Rust. Parameterized statements and transactions are used throughout.
 - Document envelopes are bounded to 32 MiB and validated structurally; the frontend validates ProseMirror schema/links on load.
 - Unsafe link schemes are rejected in schema parsing, the link dialog, Markdown import, and document validation; editor links do not navigate the webview.
-- External file work is Rust-only. Commands accept only absolute paths of at most 4096 bytes without `..`, reject symbolic links, enforce the `.txt`/`.md` extension, and reject files over 10 MiB or invalid UTF-8/UTF-16. A session allowlist contains paths chosen in a native dialog, associated paths loaded from SQLite at startup, and launcher arguments after they are resolved and canonicalised; every read/stat/write must match it. Writes preserve existing permissions and use a temporary file plus rename.
+- External file work is Rust-only. Commands accept only absolute paths of at most 4096 bytes without `..`, reject symbolic links, require a `.txt`/`.md` extension or no extension at all (plain text), and reject files over 10 MiB or invalid UTF-8/UTF-16. A session allowlist contains paths chosen in a native dialog, associated paths loaded from SQLite at startup, and launcher arguments after they are resolved and canonicalised; every read/stat/write must match it. Writes preserve existing permissions and use a temporary file plus rename.
 - Conflict fingerprints combine size, modification time, and an FNV-1a content hash. They detect accidental external edits, not deliberate forgery.
 - The frontend receives text and metadata, never a file descriptor or unrestricted filesystem API. The Tauri capability allowlist is `core:default` plus the window-management permissions the app-drawn title bar needs (minimise, toggle-maximise, is-maximised, close, start-dragging, internal toggle-maximize, start-resize-dragging); the dialog plugin is used from Rust, not exposed as a frontend command, and there is no shell, unrestricted filesystem, network or SQL permission.
 - Spell checking is entirely local. Only candidate words cross IPC (bounded and debounced); no document text is sent to a remote service, and dictionary loading is restricted to fixed system directories with validated language identifiers.

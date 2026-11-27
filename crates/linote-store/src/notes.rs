@@ -451,6 +451,23 @@ mod external_tests {
     }
 
     #[test]
+    fn creates_a_plain_text_note_for_an_extensionless_file() {
+        let mut store = Store::open_in_memory().expect("store");
+        let created = store
+            .create_file_note_tab(
+                "Idiums",
+                &document("desktop note"),
+                "plain",
+                external("/tmp/Idiums", ExternalFormat::Txt, "10-20-abc"),
+            )
+            .expect("create");
+
+        assert_eq!(created.note.external_path.as_deref(), Some("/tmp/Idiums"));
+        assert_eq!(created.note.external_format, Some(ExternalFormat::Txt));
+        assert_eq!(created.note.title, "Idiums");
+    }
+
+    #[test]
     fn associates_and_records_external_saves_without_bumping_the_document_revision() {
         let mut store = Store::open_in_memory().expect("store");
         let created = store
@@ -501,6 +518,14 @@ mod external_tests {
                 &created.note.id,
                 "note.md",
                 external("/tmp/note.txt", ExternalFormat::Md, "1-2-aaa")
+            ),
+            Err(StoreError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            store.associate_note_file(
+                &created.note.id,
+                "Idiums",
+                external("/tmp/Idiums", ExternalFormat::Md, "1-2-aaa")
             ),
             Err(StoreError::InvalidInput(_))
         ));

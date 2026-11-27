@@ -397,3 +397,17 @@ This file records agreed product decisions and implementation choices. Update it
 **Reason:** The launcher contract is the command line. Queuing in Rust rather than emitting a payload immediately keeps the first launch, a cold second launch and a second launch during startup equally reliable.
 
 **Consequences:** The session allowlist grows by the paths a launcher names, still canonical and extension-checked; sizes and encodings are still rejected by `file_io` with the file named in the message. Packages advertise the two MIME types but no defaults, so `xdg-mime`/KDE associations change only when the user asks for them. A path outside the supported formats is ignored silently by the launcher, which is the same behaviour as dropping such a file on the window.
+
+## D-062 — Extensionless text files open as plain text
+
+**Status:** Accepted (bug reported by the product owner, 2026-11-27).
+
+**Context:** The packages associate LiNote with `text/plain` and `text/markdown`, so KDE offers LiNote for any file it considers text, including a note with no extension (the report came from a desktop file called `Idiums`). The launcher and `file_io` accepted only names ending in `.txt`/`.md`, dropped the argument silently and opened an empty window, so "Open with LiNote" looked broken.
+
+**Decision:** A regular file whose name has no extension is plain text: `format_for_path` returns Txt, `open_paths::collect` queues it, a save goes back to the same name, and the store accepts an external association with format txt. A real but unsupported extension (`.html`, `.png`) is still refused, and Markdown remains the only rich format. A file that has an extension must still match it.
+
+**Alternatives:** Accept every extension as plain text (rejected: `.html` and other formats would round-trip as text and blur the two-format rule); narrow the package association and let the file manager filter by name (rejected: MIME type, not the name, decides what the file manager offers); rename the file to `.txt` (rejected: LiNote must not rename the user's files).
+
+**Reason:** The file manager's contract is the MIME type; the app's check should agree with it. Extensionless is the narrowest change that makes them agree.
+
+**Consequences:** Dotfiles and extensionless notes (`Makefile`, `.bashrc`, `Idiums`) open as plain text and save under the same name. The Open dialog still filters by extension, so extensionless files arrive through the launcher; Save As of such a note suggests `Name.txt`.

@@ -156,17 +156,18 @@ fn validate_path(path: &str) -> Result<PathBuf, FileError> {
 }
 
 fn format_for_path(path: &Path) -> Result<FileFormat, FileError> {
+    // A launcher offers LiNote for text/plain, and a text file does not need an
+    // extension to be a note (a desktop note called `Idiums`, a `Makefile`). Such
+    // a file is plain text; only a real, different extension is refused.
     let extension = path
         .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    match extension.as_str() {
-        "txt" => Ok(FileFormat::Txt),
-        "md" => Ok(FileFormat::Md),
-        _ => Err(FileError::new(
+        .map(|value| value.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        None | Some("txt") => Ok(FileFormat::Txt),
+        Some("md") => Ok(FileFormat::Md),
+        Some(_) => Err(FileError::new(
             "unsupported-format",
-            "LiNote can open and save .txt and .md files only.",
+            "LiNote can open and save .txt and .md files, or text files without an extension.",
         )),
     }
 }
@@ -305,7 +306,7 @@ pub fn write_file(
     expectation: &WriteExpectation,
 ) -> Result<FileMetadata, FileError> {
     let path = validate_path(path)?;
-    let format = format_for_path(&path)?;
+    format_for_path(&path)?;
     if contents.len() > MAX_FILE_BYTES {
         return Err(FileError::new(
             "too-large",
@@ -313,17 +314,6 @@ pub fn write_file(
                 "The document is larger than the {} MiB limit.",
                 MAX_FILE_BYTES / (1024 * 1024)
             ),
-        ));
-    }
-    if path
-        .extension()
-        .and_then(|value| value.to_str())
-        .map(str::to_ascii_lowercase)
-        != Some(format.extension().to_string())
-    {
-        return Err(FileError::new(
-            "unsupported-format",
-            "The file extension does not match the selected format.",
         ));
     }
 
@@ -418,6 +408,33 @@ mod tests {
         assert_eq!(result.format, FileFormat::Txt);
         assert_eq!(result.text, "\u{FEFF}Line one\r\nLine two\r\n");
         assert!(result.metadata.size_bytes > 0);
+    }
+
+    #[test]
+    fn reads_and_writes_an_extensionless_text_file() {
+        let directory = temp_dir();
+        let path = directory.path().join("Idiums");
+        write_raw(&path, b"first line\nsecond line\n");
+        let path_text = path.to_str().expect("utf8 path");
+
+        let result = read_file(path_text).expect("read");
+        assert_eq!(result.format, FileFormat::Txt);
+        assert_eq!(result.text, "first line\nsecond line\n");
+
+        let written = write_file(
+            path_text,
+            "changed\n",
+            &WriteExpectation::Fingerprint {
+                fingerprint: result.metadata.fingerprint,
+            },
+        )
+        .expect("write");
+        assert_eq!(written.size_bytes, 8);
+        assert_eq!(fs::read_to_string(&path).expect("content"), "changed\n");
+        assert_eq!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("Idiums")
+        );
     }
 
     #[test]

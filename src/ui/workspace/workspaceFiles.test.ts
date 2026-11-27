@@ -301,6 +301,24 @@ describe('external file workflows', () => {
     expect(controller.getSnapshot().tabs).toHaveLength(1);
   });
 
+  it('opens an extensionless text file from the launcher as plain text', async () => {
+    const { repository } = repositoryPair();
+    const service = new FakeFileService();
+    service.addFile('/tmp/Idiums', 'desktop note\n');
+    const { interactions } = makeInteractions();
+    const controller = await start(repository, service, interactions);
+
+    expect(await controller.openPaths(['/tmp/Idiums'])).toBe(true);
+
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.lastError).toBeNull();
+    expect(snapshot.tabs).toHaveLength(1);
+    const tab = snapshot.tabs[0];
+    expect(tab?.session.external?.path).toBe('/tmp/Idiums');
+    expect(tab?.session.external?.format).toBe('txt');
+    expect(tab?.session.mode).toBe('plain');
+  });
+
   it('opens files named on the command line without a dialog', async () => {
     const { repository } = repositoryPair();
     const service = new FakeFileService();

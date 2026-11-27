@@ -52,16 +52,22 @@ where
     paths
 }
 
-/// True for an existing regular file with a supported extension. Size and
-/// encoding are left to `file_io::read_file`, which reports those failures to the
-/// user instead of dropping the argument silently.
+/// True for an existing regular file LiNote can treat as plain text or Markdown.
+/// A name without an extension is accepted as plain text: file managers offer
+/// LiNote through `text/plain`, and that includes notes called `Idiums` or
+/// `Makefile`. Size and encoding are left to `file_io::read_file`, which reports
+/// those failures to the user instead of dropping the argument silently.
 fn is_openable(path: &Path) -> bool {
-    let supported = path
-        .extension()
-        .and_then(OsStr::to_str)
-        .map(str::to_ascii_lowercase)
-        .is_some_and(|extension| OPENABLE_EXTENSIONS.contains(&extension.as_str()));
-    supported && path.is_file()
+    if !path.is_file() {
+        return false;
+    }
+    match path.extension() {
+        None => true,
+        Some(extension) => extension
+            .to_str()
+            .map(str::to_ascii_lowercase)
+            .is_some_and(|value| OPENABLE_EXTENSIONS.contains(&value.as_str())),
+    }
 }
 
 #[cfg(test)]
@@ -95,6 +101,18 @@ mod tests {
 
         let paths = collect(["relative.md"], directory.path());
         assert_eq!(paths, vec![file.canonicalize().expect("canonical")]);
+    }
+
+    #[test]
+    fn accepts_extensionless_text_files() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let file = directory.path().join("Idiums");
+        note(&file);
+        let hidden = directory.path().join(".bashrc");
+        note(&hidden);
+
+        let paths = collect([file.clone(), hidden.clone()], Path::new("/"));
+        assert_eq!(paths, vec![file, hidden]);
     }
 
     #[test]

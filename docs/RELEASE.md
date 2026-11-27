@@ -54,7 +54,8 @@ npm run version:set -- 0.2.0 # rewrites all three, keeping the rest of each file
 
 The packages declare `.txt` (`text/plain`) and `.md` (`text/markdown`) as editor associations, so
 a file manager can offer LiNote for a note. No default handler is claimed, and the binary opens a
-path passed by the launcher (D-061).
+path passed by the launcher (D-061). A text file with no extension
+is accepted too and opens as plain text (D-062); files with other extensions are refused.
 
 ## Package contents
 

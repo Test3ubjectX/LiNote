@@ -442,12 +442,16 @@ pub(crate) fn validate_external_file(
             "file metadata must not be negative",
         ));
     }
-    let extension = std::path::Path::new(&path)
+    let path_buf = std::path::Path::new(&path);
+    let extension = path_buf
         .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if extension != file.format.as_str() {
+        .map(|value| value.to_string_lossy().to_ascii_lowercase());
+    let matches_format = match extension.as_deref() {
+        // Rust reports no extension for a dotfile as well; both are plain text.
+        None => file.format.as_str() == "txt",
+        Some(extension) => extension == file.format.as_str(),
+    };
+    if !matches_format {
         return Err(StoreError::InvalidInput(
             "file extension does not match the associated format",
         ));
