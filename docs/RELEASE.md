@@ -285,8 +285,8 @@ the workflow fetches them at build time over HTTPS, and they are not committed.
 | File associations and launcher open | `.desktop` carries `Exec=linote %f` and both MIME types; Dolphin's Open With opened an extensionless text file on the real desktop | same entry; a cold launch of an extensionless file and a forwarded second launch were verified headlessly |
 | Launch from package | yes — from the application menu on Fedora 44, and headless under Xvfb | headless under Xvfb only |
 | File dialogs, print/PDF, spell check from package | not exercised (verified on the development build) | no |
-| AppImage launch | yes, from the build directory | yes, from the published asset with WebKitGTK installed |
-| Build provenance | not yet observed: the attestation step first runs on the next tag | same |
+| AppImage launch | yes — the published 0.1.2 asset built by the workflow starts under Xvfb and opens a note | same published asset, same result once the desktop libraries are installed |
+| Build provenance | PASS — the public attestation API returns a SLSA v1 statement for the DEB, RPM, AppImage and `install.sh` of v0.1.2, binding each digest to this repository, `release.yml` and commit `49630a8` | same statement |
 
 Upgrade, removal and the seeded data directory were checked by digest in both container
 round-trips; the earlier note that only a same-version reinstall had been tried is
