@@ -10,7 +10,7 @@ does not prove a working WebView, print pipeline or dictionary.
 | Distribution | Version | Arch | Desktop | Build | Runtime | Status |
 |---|---|---|---|---|---|---|
 | Fedora | 44 | x86_64 | KDE Plasma 6 (Wayland) | PASS | PASS | **Tested** |
-| Debian | 13 “trixie” | amd64 | headless container | PASS (53 tests) | Not launched (no display) | **Tested for build/tests** |
+| Debian | 13 “trixie” | amd64 | headless container (Xvfb) | PASS (53 tests) | PASS for startup (headless; no desktop dialogs) | **Tested for build, package and startup** |
 | Debian | 12 “bookworm” | amd64 | — | Not run | Not run | Expected (WebKitGTK 4.1 available; older Rust needed) |
 | Ubuntu | 24.04 LTS | amd64 | — | Not run | Not run | Expected |
 | Fedora / Debian | any | aarch64 | — | Not run | Not run | **Unverified** (no ARM64 hardware) |
@@ -22,12 +22,13 @@ versions but LiNote was not built or run there during verification.
 
 | Format | Built on | Metadata / dependency resolution | Installed and launched |
 |---|---|---|---|
-| RPM `LiNote-0.1.0-1.x86_64.rpm` | Fedora 44 host, `rpmbuild` | Real install in a clean `fedora:44` container resolved `webkit2gtk4.1` and `gtk3`; desktop entry validates with `desktop-file-validate` | Install, reinstall (upgrade path) and removal verified in that container; **launch from the installed package not yet run** |
-| DEB `LiNote_0.1.0_amd64.deb` | Fedora 44 host (Tauri builds the archive itself) | `apt-get install -s` on Debian 13 resolves `libwebkit2gtk-4.1-0` and `libgtk-3-0` | Not installed or launched |
-| AppImage `LiNote_0.1.0_amd64.AppImage` | Fedora 44 host with `linuxdeploy` 07333c6 | Bundles GTK but **not** WebKitGTK | Started from the build directory on Fedora 44 Wayland with a temporary `XDG_DATA_HOME`; created its database and ran |
+| RPM `LiNote-0.1.1-1.x86_64.rpm` | Fedora 44 host, `rpmbuild` | Real install in a clean `fedora:44` container resolves `webkit2gtk4.1` and `gtk3`; the entry validates with `desktop-file-validate` | Install, in-place 0.1.0 → 0.1.1 upgrade and removal (`dnf remove`, `rpm -e`) verified in that container; launched from the application menu on Fedora 44 |
+| DEB `LiNote_0.1.1_amd64.deb` | Fedora 44 host (Tauri builds the archive itself) | Real install in a clean `debian:trixie` container resolves `libwebkit2gtk-4.1-0` and `libgtk-3-0` | Install, in-place 0.1.0 → 0.1.1 upgrade and removal (`apt remove`, `dpkg -r`) verified; launched headless from the installed binary |
+| AppImage `LiNote_0.1.1_amd64.AppImage` | Fedora 44 host with `linuxdeploy` 07333c6 | Bundles GTK 3, WebKitGTK 4.1 and JavaScriptCore; still needs host fontconfig, HarfBuzz, FriBidi and EGL/GLES | Started from the published file in a clean `debian:trixie` container with **no** WebKitGTK installed and created its database; a bare image needs the desktop libraries first. Also started on Fedora 44 Wayland from the build directory |
 
-The AppImage is therefore not portable to a system without WebKitGTK 4.1, and the
-packages are not claimed to be runtime-verified on Debian.
+Both packages are now runtime-verified on Debian for install, upgrade, removal and startup;
+dialogs and printing there still need a desktop session. The AppImage is not self-contained
+because of the host desktop libraries listed above, but it does not need the host's WebKitGTK.
 
 ## Required runtime libraries (x86_64)
 
@@ -125,9 +126,14 @@ Inside `debian:trixie` (rootless podman, amd64):
 | `cargo build --release --locked` | PASS — 6.1 MB stripped binary |
 | `ldd` on the release binary | PASS — 155 libraries, 0 missing |
 | `npm run test:run` (Vitest) | FAIL — Debian's Node 20.19 is below Vitest's requirement; not a LiNote defect |
-| Playwright / GUI / printing / dictionaries at runtime | Not run (no display in the container) |
-| `apt-get install -s ./LiNote_0.1.0_amd64.deb` | PASS — dependency list resolves; no package installed |
-| Package installation and launch | Not run — requires a Debian desktop session |
+| GUI startup (Xvfb) | PASS — the installed binary and the AppImage start, stay up and create their database |
+| Printing, dialogs, dictionaries at runtime | Not run — need an interactive desktop |
+| `apt-get install -s ./LiNote_0.1.0_amd64.deb` (historical) | PASS — dependency list resolved in simulation |
+| Real `apt install ./LiNote_0.1.0_amd64.deb` | PASS — 76 s including `libwebkit2gtk-4.1-0` and `libgtk-3-0` from the Debian mirrors |
+| In-place upgrade to 0.1.1 | PASS — 1 s; `dpkg` reports `0.1.1`, the binary changes and a seeded data directory is untouched |
+| Removal (`apt remove`, then `dpkg -r`) | PASS — package, binary, entry and icons removed; notes and settings byte-identical |
+| Headless launch of the installed binary | PASS — Xvfb with a D-Bus session: stays running and creates `dev.linote.app/linote.db` with the WebKit sandbox enabled |
+| Dialogs, printing, dictionaries in a desktop session | Not run — needs an interactive Debian desktop |
 
 ## Reporting a compatibility problem
 

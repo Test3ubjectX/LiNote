@@ -57,7 +57,7 @@ test fails when a locked dependency is missing from the file.
 - Licences of direct dependencies: MIT/Apache-2.0 for the Rust and JavaScript stacks; `spellbook` is MPL-2.0 and used unmodified. All three are compatible with the project's GPL-3.0-or-later terms (D-057); MPL-2.0 files stay under MPL-2.0 and the rest of the combined work is GPL.
 - `cargo deny` is deliberately not adopted: it would add a policy file and update cadence to duplicate advisory and licence checks already covered by `cargo audit`, this policy, and SECURITY_AUDIT.md.
 
-System packages used at runtime, not bundled: Shell Hunspell dictionaries for spell checking (`hunspell-en` on Fedora, `hunspell-en-us` on Debian/Ubuntu), GTK 3/WebKitGTK 4.1 for the desktop shell and printing, and the platform print-to-file backend for PDF export. Missing dictionaries disable spell checking with guidance; missing print-to-file support makes PDF export fail without changing the document.
+System packages used at runtime: shell Hunspell dictionaries for spell checking (`hunspell-en` on Fedora, `hunspell-en-us` on Debian/Ubuntu) are never bundled. The RPM and DEB use the system's GTK 3 and WebKitGTK 4.1; the AppImage bundles both but still needs ordinary desktop libraries (fontconfig, HarfBuzz, FriBidi, EGL/GLES). The platform print-to-file backend provides PDF export. Missing dictionaries disable spell checking with guidance; missing print-to-file support makes PDF export fail without changing the document.
 
 ## Updates
 

@@ -97,12 +97,14 @@ corresponding source**, and GitHub attaches source archives to every release aut
 
 | Format | Declared dependencies | Source |
 |---|---|---|
-| DEB | `libwebkit2gtk-4.1-0, libgtk-3-0` | Tauri's default list; verified to resolve with `apt-get install -s` on Debian 13 |
+| DEB | `libwebkit2gtk-4.1-0, libgtk-3-0` | Tauri's default list; a real `apt install` in a clean Debian 13 container pulls both |
 | RPM | `webkit2gtk4.1, gtk3` plus automatic `libwebkit2gtk-4.1.so.0()(64bit)` and `libgtk-3.so.0()(64bit)` | Verified by a real install in a clean Fedora 44 container |
 
-The AppImage bundles GTK and its helpers but **not** WebKitGTK: the host must provide
-`libwebkit2gtk-4.1` and a working graphics stack. Calling the AppImage fully self-contained would
-be false.
+All three formats ship the same application. The AppImage bundles GTK 3, WebKitGTK 4.1 and
+JavaScriptCore (about 130 MB of libraries) and loads them from the bundle. It is still **not**
+fully self-contained: the bundler excludes ordinary desktop libraries such as fontconfig,
+HarfBuzz, FriBidi and EGL/GLES, and a bare Debian 13 image fails to start until they are
+installed. Calling the AppImage portable to any Linux system would be false.
 
 Hunspell dictionaries are not bundled in any format; spell checking is disabled with installation
 guidance when no dictionary is present.
@@ -242,21 +244,26 @@ the workflow fetches them at build time over HTTPS, and they are not committed.
 | Check | Fedora 44 (this host) | Debian 13 (container) |
 |---|---|---|
 | Package builds | yes (`rpmbuild` present) | yes (deb built on Fedora, no `dpkg-deb` needed) |
-| Metadata and dependency list | inspected, real install resolves | `apt-get install -s` resolves |
-| Install | yes (clean container) | simulation only |
-| Upgrade over existing package | yes (container, same version reinstalled) | not tested |
-| Removal keeps user data | yes (container) | not tested |
-| Desktop entry validity | `desktop-file-validate` | not tested |
-| Launch from package | not yet (needs a desktop session) | no |
-| File dialogs, print/PDF, spell check from package | not yet | no |
-| AppImage launch | yes, from the build directory | — |
+| Metadata and dependency list | inspected, real install resolves | inspected, real install resolves |
+| Install | yes (clean container, 47 s) | yes (clean container, 76 s) |
+| Upgrade over existing package | yes, 0.1.0 → 0.1.1 in place | yes, 0.1.0 → 0.1.1 in place |
+| Removal keeps user data | yes (`dnf remove`, `rpm -e`) | yes (`apt remove`, `dpkg -r`) |
+| Desktop entry validity | `desktop-file-validate` | same entry; not separately validated |
+| Launch from package | yes — from the application menu on Fedora 44, and headless under Xvfb | headless under Xvfb only |
+| File dialogs, print/PDF, spell check from package | not exercised (verified on the development build) | no |
+| AppImage launch | yes, from the build directory | yes, from the published asset with WebKitGTK installed |
+
+Upgrade, removal and the seeded data directory were checked by digest in both container
+round-trips; the earlier note that only a same-version reinstall had been tried is
+superseded.
 
 Runtime compatibility is claimed only where a package was installed and launched. Everything else
 is recorded as unverified here and in [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md).
 
 ## Known limitations
 
-- The AppImage needs the host's WebKitGTK 4.1 runtime; it is not portable to distributions without it.
+- The AppImage bundles WebKitGTK 4.1 but still needs ordinary desktop libraries (fontconfig,
+  HarfBuzz, FriBidi, EGL/GLES); it is not portable to a minimal system without them.
 - The package is named `li-note` while the file names are `LiNote-…` (Tauri's derivation).
 - Downgrades are unsupported: an older build refuses a database written by a newer schema. Take a
   backup before downgrading.

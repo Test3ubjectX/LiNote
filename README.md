@@ -26,8 +26,9 @@ curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote
 curl -fLO https://github.com/Test3ubjectX/LiNote/releases/download/v0.1.1/LiNote_0.1.1_amd64.AppImage && chmod +x LiNote_0.1.1_amd64.AppImage && ./LiNote_0.1.1_amd64.AppImage
 ```
 
-The AppImage uses your distribution's WebKitGTK 4.1 runtime (`webkit2gtk4.1` on Fedora,
-`libwebkit2gtk-4.1-0` on Debian and Ubuntu).
+The AppImage bundles GTK 3, WebKitGTK 4.1 and JavaScriptCore itself and loads them from the
+bundle; it still needs the ordinary desktop libraries a normal system already has (fontconfig,
+HarfBuzz, FriBidi, EGL/GLES).
 
 **Checksum-verified install** — detects your distribution, checks the download against
 `SHA256SUMS`, and asks before using `sudo`. [Read the script](scripts/release/install.sh) first.

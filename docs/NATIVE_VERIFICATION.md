@@ -72,13 +72,17 @@ annotation.
 | RPM in-place upgrade 0.1.0 → 0.1.1 in a clean container | PASS — a 0.1.0 package rebuilt from tag `v0.1.0` is replaced by the published 0.1.1 package in one `dnf upgrade` transaction. Afterwards `rpm -q li-note` reports `0.1.1-1`, exactly one package is registered, the binary digest changes, `rpm -V` is silent and every packaged path exists. Both versions package the same eight paths |
 | RPM upgrade and removal leave user data untouched | PASS — a seeded `~/.local/share/dev.linote.app` (`linote.db` plus `localstorage/prefs`) is byte-identical after the install, after the upgrade and after removal |
 | RPM removal, `dnf remove` and `rpm -e` | PASS — both unregister the package and remove `/usr/bin/linote`, `LiNote.desktop` and all four icon sizes; notes and settings stay. An empty `/usr/share/licenses/li-note/` directory remains, which is cosmetic |
+| DEB install in a clean `debian:trixie` container | PASS — `apt install` of a local file completes in 76 s, pulls `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and installs `0.1.0`; the package has no maintainer scripts |
+| DEB in-place upgrade 0.1.0 → 0.1.1 | PASS — `apt install` over the installed 0.1.0 completes in 1 s (`Unpacking li-note (0.1.1) over (0.1.0)`), reports `0.1.1`, replaces the binary and leaves one installation. Notes and settings stay byte-identical |
+| DEB removal, `apt remove` and `dpkg -r` | PASS — both unregister the package and remove the binary, desktop entry and all four icon sizes; notes and settings stay byte-identical |
+| Headless launch from the installed DEB | PASS — under `xvfb-run` with a D-Bus session the process starts with the WebKit sandbox enabled, stays up and creates `dev.linote.app/linote.db` in an isolated `XDG_DATA_HOME`. Menus, dialogs and print still need a desktop session |
 | Desktop entry validity | PASS — `desktop-file-validate` on the entry extracted from the RPM |
-| DEB dependency resolution | PASS — `apt-get install -s` on Debian 13 resolves the package without conflicts |
-| AppImage launch | PASS — started on Fedora 44 Wayland with `XDG_DATA_HOME` pointed at a temporary directory; created `dev.linote.app/linote.db` and stayed running |
-| AppImage self-containment | **Not claimed** — WebKitGTK is not bundled and remains a host requirement |
+| DEB dependency resolution | PASS — the real install above resolves the declared dependencies; the earlier `apt-get install -s` simulation agrees |
+| AppImage launch | PASS — started on Fedora 44 Wayland from the build directory with an isolated `XDG_DATA_HOME`, and from the published `LiNote_0.1.1_amd64.AppImage` in a `debian:trixie` container with WebKitGTK installed; both created `dev.linote.app/linote.db` and stayed running |
+| AppImage dependency set | PASS with a caveat — the bundle ships GTK 3, WebKitGTK 4.1 and JavaScriptCore, and the running process maps those bundled libraries even on a host without WebKitGTK. The bundler excludes ordinary desktop libraries: a bare `debian:trixie` fails on `libfribidi.so.0`, and with fontconfig, HarfBuzz, FriBidi, EGL, GLESv2, libgpg-error and libcom-err installed it starts and creates its database. Not self-contained |
 | Install a package on this desktop and launch from the menu | PASS — in-place RPM upgrade from 0.1.0 to 0.1.1 on Fedora 44 (KDE Plasma 6, Wayland), then launched from the menu. `rpm -q li-note` reports `0.1.1-1.x86_64` and `rpm -V li-note` reports no modified packaged files; the product owner confirmed the upgraded application starts and works normally, with existing notes and settings preserved |
 | RPM in-place upgrade keeps user data | PASS — the upgrade replaced only packaged files; `~/.local/share/dev.linote.app/linote.db` and the restored session survived, and the 0.1.1 window opens without the earlier startup flash |
-| Debian 13 desktop install/launch/dialogs/print | **Not run** — no Debian desktop session available |
+| Debian 13 desktop dialogs, print and spell check from the package | **Not run** — no Debian desktop session; the headless launch above covers startup only |
 | Update check against a published manifest | **Not yet observed** — `update.json` is published for v0.1.1 and points 0.1.0 installs at the release page, but no scheduled in-app check has been observed against it; parsing, ordering and rejection rules are covered by Rust unit tests and the dialog by Vitest |
 
 The round-trip used `fedora:44` with both packages mounted read-only: `dnf install` of a
@@ -87,6 +91,13 @@ The round-trip used `fedora:44` with both packages mounted read-only: `dnf insta
 `rpm -e li-note`, with `sha256sum` over a pre-seeded data directory after every step.
 Installing into a container proves the package and its dependency metadata; it cannot
 prove a desktop launch or the tray and taskbar appearance.
+
+The Debian round-trip used `debian:trixie` with the same sequence
+(`apt install` 0.1.0, `apt install` 0.1.1, `apt remove`, reinstall, `dpkg -r`) and added a
+headless start: `dbus-run-session -- xvfb-run -a linote` with an isolated `XDG_DATA_HOME`
+starts the binary with the WebKit sandbox enabled and creates the database. The published
+AppImage was checked the same way, and in a container without WebKitGTK the running process
+maps the bundle's own `libwebkit2gtk-4.1.so.0` and `libjavascriptcoregtk-4.1.so.0`.
 
 ## Not executable in this environment
 
