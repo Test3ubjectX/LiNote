@@ -258,7 +258,7 @@ the workflow fetches them at build time over HTTPS, and they are not committed.
 | Upgrade over existing package | yes, 0.1.0 → 0.1.1 in place | yes, 0.1.0 → 0.1.1 in place |
 | Removal keeps user data | yes (`dnf remove`, `rpm -e`) | yes (`apt remove`, `dpkg -r`) |
 | Desktop entry validity | `desktop-file-validate` | `desktop-file-validate` |
-| File associations and launcher open | `.desktop` carries `Exec=linote %f` and both MIME types; a first launch and a forwarded second launch opened their notes | same entry; a cold launch of an extensionless file and a forwarded second launch were verified headlessly |
+| File associations and launcher open | `.desktop` carries `Exec=linote %f` and both MIME types; Dolphin's Open With opened an extensionless text file on the real desktop | same entry; a cold launch of an extensionless file and a forwarded second launch were verified headlessly |
 | Launch from package | yes — from the application menu on Fedora 44, and headless under Xvfb | headless under Xvfb only |
 | File dialogs, print/PDF, spell check from package | not exercised (verified on the development build) | no |
 | AppImage launch | yes, from the build directory | yes, from the published asset with WebKitGTK installed |
