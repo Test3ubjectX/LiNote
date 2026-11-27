@@ -1,6 +1,6 @@
 # Agent Instructions
 
-These instructions apply to all work in the LiNote repository. Read [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/DESIGN_GUIDELINES.md](docs/DESIGN_GUIDELINES.md), [SECURITY.md](SECURITY.md), [docs/DEPENDENCY_POLICY.md](docs/DEPENDENCY_POLICY.md), [docs/LOGGING.md](docs/LOGGING.md) and [docs/RELEASE.md](docs/RELEASE.md) before implementing features. Architecture and product decisions are recorded as numbered ADRs in [docs/DECISIONS.md](docs/DECISIONS.md); read the relevant ones and add a new ADR instead of silently changing a contract.
+These instructions apply to all work in the LiNote repository. Read [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/DESIGN_GUIDELINES.md](docs/DESIGN_GUIDELINES.md), [SECURITY.md](SECURITY.md), [docs/DEPENDENCY_POLICY.md](docs/DEPENDENCY_POLICY.md), [docs/LOGGING.md](docs/LOGGING.md) and [docs/RELEASE.md](docs/RELEASE.md) before implementing features. Architecture and product decisions are recorded as numbered ADRs in [docs/DECISIONS.md](docs/DECISIONS.md); read the relevant ones and add a new ADR instead of silently changing a contract. [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) are archived history from 2026-11-26, not current gates: never treat their claims as status.
 
 ## Product constraints
 
