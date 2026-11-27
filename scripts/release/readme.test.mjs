@@ -42,6 +42,14 @@ test('README screenshots exist', () => {
   }
 });
 
+test('README tells a reader how to verify build provenance', () => {
+  assert.match(
+    readme,
+    /gh attestation verify [^\n]+ --repo Test3ubjectX\/LiNote/,
+    'the README must show the attestation check next to the install commands',
+  );
+});
+
 test('README install commands are single-line copy-paste blocks', () => {
   const blocks = [...readme.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1].trim());
   assert.ok(blocks.length >= 4, 'expected Fedora, Debian, AppImage and installer commands');
